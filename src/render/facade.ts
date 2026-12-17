@@ -1,0 +1,205 @@
+import * as THREE from "three";
+import { WINDOW_COLORS } from "./config";
+import type { VertexBatch } from "./geometry";
+import type { Rng } from "./rng";
+
+/** One side of a building: four corners seen from outside, so `br` is to the right of `bl`. */
+export interface Face {
+  readonly bl: THREE.Vector3;
+  readonly br: THREE.Vector3;
+  readonly tl: THREE.Vector3;
+  readonly tr: THREE.Vector3;
+  /** Points away from the building. */
+  readonly normal: THREE.Vector3;
+  /** True when this face looks across the harbour. Only these windows are mirrored in the water. */
+  readonly facesHarbour: boolean;
+}
+
+/** A lit window that the water may show a reflection of. */
+export interface WindowLight {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly width: number;
+  readonly color: number;
+  readonly strength: number;
+}
+
+export interface WindowStyle {
+  readonly pitchX: number;
+  readonly pitchY: number;
+  readonly winW: number;
+  readonly winH: number;
+  /** Chance that a floor has its lights on at all. */
+  readonly floorOn: number;
+  /** Chance that a window on a lit floor is lit. */
+  readonly lit: number;
+  /** Lit floors are drawn as broken strips instead of single windows. */
+  readonly bands: boolean;
+  /** The main window colour of the building. About one window in five uses another colour. */
+  readonly tint: number;
+}
+
+const OFFSET = 0.05;
+
+/** The four faces a building shows to a viewer in front of it: harbour side, right and left. */
+export function boxFaces(
+  cx: number,
+  cz: number,
+  y0: number,
+  y1: number,
+  hwBottom: number,
+  hdBottom: number,
+  hwTop: number = hwBottom,
+  hdTop: number = hdBottom,
+): Face[] {
+  const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+  const make = (
+    bl: THREE.Vector3,
+    br: THREE.Vector3,
+    tl: THREE.Vector3,
+    tr: THREE.Vector3,
+    facesHarbour: boolean,
+  ): Face => {
+    const normal = new THREE.Vector3().crossVectors(br.clone().sub(bl), tl.clone().sub(bl)).normalize();
+    return { bl, br, tl, tr, normal, facesHarbour };
+  };
+  return [
+    make(
+      v(cx - hwBottom, y0, cz + hdBottom),
+      v(cx + hwBottom, y0, cz + hdBottom),
+      v(cx - hwTop, y1, cz + hdTop),
+      v(cx + hwTop, y1, cz + hdTop),
+      true,
+    ),
+    make(
+      v(cx + hwBottom, y0, cz + hdBottom),
+      v(cx + hwBottom, y0, cz - hdBottom),
+      v(cx + hwTop, y1, cz + hdTop),
+      v(cx + hwTop, y1, cz - hdTop),
+      false,
+    ),
+    make(
+      v(cx - hwBottom, y0, cz - hdBottom),
+      v(cx - hwBottom, y0, cz + hdBottom),
+      v(cx - hwTop, y1, cz - hdTop),
+      v(cx - hwTop, y1, cz + hdTop),
+      false,
+    ),
+  ];
+}
+
+export function randomStyle(rng: Rng, overrides: Partial<WindowStyle> = {}): WindowStyle {
+  return {
+    pitchX: rng.range(1.5, 1.9),
+    pitchY: rng.range(1.7, 2.1),
+    winW: 0.85,
+    winH: 1.0,
+    floorOn: rng.range(0.55, 0.95),
+    lit: rng.range(0.4, 0.85),
+    bands: rng.chance(0.2),
+    tint: rng.weighted(WINDOW_COLORS),
+    ...overrides,
+  };
+}
+
+const tmpLeft = new THREE.Vector3();
+const tmpRight = new THREE.Vector3();
+const tmpCentre = new THREE.Vector3();
+const tmpDir = new THREE.Vector3();
+const tmpUp = new THREE.Vector3();
+
+/**
+ * Fills a face with lit windows. Unlit windows are not drawn at all, so the dark wall shows through,
+ * which keeps the triangle count down. Returns lit windows on the harbour side for the water to mirror.
+ */
+export function addFacadeWindows(
+  glow: VertexBatch,
+  face: Face,
+  style: WindowStyle,
+  rng: Rng,
+  mirrorOut?: WindowLight[],
+): void {
+  const { bl, br, tl, tr, normal } = face;
+  const height = tl.distanceTo(bl);
+  const marginY = 1.2;
+  const rows = Math.floor((height - marginY * 1.4) / style.pitchY);
+  if (rows < 1) return;
+
+  tmpUp.copy(tl).sub(bl).add(tr).sub(br).normalize();
+
+  for (let r = 0; r < rows; r++) {
+    if (!rng.chance(style.floorOn)) continue;
+    const v = (marginY + (r + 0.5) * style.pitchY) / height;
+    tmpLeft.lerpVectors(bl, tl, v);
+    tmpRight.lerpVectors(br, tr, v);
+    const width = tmpLeft.distanceTo(tmpRight);
+    const cols = Math.floor((width - 1.6) / style.pitchX);
+    if (cols < 1) continue;
+    tmpDir.copy(tmpRight).sub(tmpLeft).normalize();
+    const edge = (width - cols * style.pitchX) / 2;
+
+    if (style.bands) {
+      // One broken strip per floor: two or three runs of light with dark gaps.
+      let c = 0;
+      while (c < cols) {
+        const run = Math.min(cols - c, 2 + Math.floor(rng.next() * 4));
+        if (rng.chance(style.lit + 0.1)) {
+          const u0 = (edge + c * style.pitchX + 0.15) / width;
+          const u1 = (edge + (c + run) * style.pitchX - 0.15) / width;
+          pushWindow(glow, tmpLeft, tmpRight, u0, u1, normal, tmpUp, style.winH * 0.55, style.tint, 0.62);
+        }
+        c += run + 1;
+      }
+      continue;
+    }
+
+    for (let c = 0; c < cols; c++) {
+      if (!rng.chance(style.lit)) continue;
+      const uc = (edge + (c + 0.5) * style.pitchX) / width;
+      const half = style.winW / 2 / width;
+      const color = rng.chance(0.8) ? style.tint : rng.weighted(WINDOW_COLORS);
+      const strength = rng.range(0.5, 0.95);
+      pushWindow(glow, tmpLeft, tmpRight, uc - half, uc + half, normal, tmpUp, style.winH, color, strength);
+      if (mirrorOut && face.facesHarbour) {
+        tmpCentre.lerpVectors(tmpLeft, tmpRight, uc);
+        mirrorOut.push({
+          x: tmpCentre.x,
+          y: tmpCentre.y,
+          z: tmpCentre.z,
+          width: style.winW,
+          color,
+          strength,
+        });
+      }
+    }
+  }
+}
+
+const a = new THREE.Vector3();
+const b = new THREE.Vector3();
+const c2 = new THREE.Vector3();
+const d = new THREE.Vector3();
+const lift = new THREE.Vector3();
+const halfUp = new THREE.Vector3();
+
+function pushWindow(
+  glow: VertexBatch,
+  left: THREE.Vector3,
+  right: THREE.Vector3,
+  u0: number,
+  u1: number,
+  normal: THREE.Vector3,
+  up: THREE.Vector3,
+  winH: number,
+  color: number,
+  strength: number,
+): void {
+  lift.copy(normal).multiplyScalar(OFFSET);
+  halfUp.copy(up).multiplyScalar(winH / 2);
+  a.lerpVectors(left, right, u0).add(lift).sub(halfUp);
+  b.lerpVectors(left, right, u1).add(lift).sub(halfUp);
+  c2.lerpVectors(left, right, u1).add(lift).add(halfUp);
+  d.lerpVectors(left, right, u0).add(lift).add(halfUp);
+  glow.quad(a.clone(), b.clone(), c2.clone(), d.clone(), color, [strength, strength, strength, strength]);
+}

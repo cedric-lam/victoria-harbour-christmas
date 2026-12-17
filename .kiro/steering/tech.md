@@ -1,0 +1,37 @@
+# Tech stack
+
+- Language: TypeScript (strict mode).
+- Rendering: Three.js (`three`), `OrthographicCamera` with `OrbitControls`. No shadow maps, no post-processing, no tone mapping.
+- Build and dev server: Vite.
+- Package manager: npm.
+- UI: plain DOM elements over the canvas. No UI framework.
+- Assets: none. All visuals are built from Three.js primitives and generated vertex data. The sky is painted on a 2D canvas. No model, texture, font or image files.
+- Tests: none yet. Add Vitest when a session asks for it (same setup as tower-defence).
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm install` | Install dependencies |
+| `npm run dev` | Start the dev server at http://localhost:5173 |
+| `npm run build` | Type-check with `tsc` and build to `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm run typecheck` | Type-check only |
+
+Do not run `npm run dev` in a blocking foreground shell in the sandbox.
+
+Add `?stats` to the address to show a dim draw-call and triangle readout.
+
+## Conventions
+
+- ES modules, 2-space indent, double quotes, semicolons.
+- One concern per file. Lower-case kebab names.
+- Tunable numbers (sizes, colours, camera, light, counts, placement) live in `src/render/config.ts`, not inline.
+- The scene is built the same way on every load: use the seeded `Rng` in `src/render/rng.ts`, never `Math.random`.
+
+## Performance rules (target: Surface Laptop 4, integrated GPU)
+
+- Merge or instance anything repeated. Windows, lamp bulbs, clock faces, hill lights and far-shore lamps are merged into one `glow` mesh. Tree lights are one `InstancedMesh`.
+- Keep the draw-call count at or below about 20 and the triangle count at or below about 50,000. Report both after any change to the scene (`harbour.stats()` in the console, or `?stats`).
+- Cap the pixel ratio (`MAX_PIXEL_RATIO` in config). Draw only when something changed (Session 1) or when something is moving (Session 2).
+- Additive materials use `forceSinglePass`, otherwise each one is drawn twice.

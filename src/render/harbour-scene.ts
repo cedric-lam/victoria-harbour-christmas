@@ -1,0 +1,160 @@
+import * as THREE from "three";
+import { COLORS, LIGHTS, PLACEMENT, SIZES } from "./config";
+import { buildFerry, type Ferry } from "./ferry";
+import { VertexBatch } from "./geometry";
+import { buildHills } from "./hills";
+import { buildPromenade, type Promenade } from "./promenade";
+import type { SceneMetrics } from "./proportions";
+import { Rng } from "./rng";
+import { buildFarShore, buildSkyline, type Skyline } from "./skyline";
+import { buildChristmasTree, measureTreeHeight, type ChristmasTree } from "./tree";
+import { buildWaterGeometry, buildWaterLight } from "./water";
+
+/**
+ * Everything in the scene, built once and kept as named parts. Session 2 reaches in through
+ * `parts` (move `ferry.root`, recolour `tree.lights`, react to clicks on `tree.group`) without
+ * having to change how the scene is built.
+ */
+export interface HarbourParts {
+  readonly water: THREE.Mesh;
+  readonly waterLight: THREE.Mesh;
+  readonly farShore: THREE.Mesh;
+  readonly skyline: THREE.Mesh;
+  readonly hills: THREE.Mesh;
+  readonly promenade: THREE.Mesh;
+  readonly clockTower: THREE.Mesh;
+  /** All static glowing things: lit windows, lamp bulbs, clock faces, hill lights, far shore lamps. */
+  readonly glow: THREE.Mesh;
+  readonly tree: ChristmasTree;
+  readonly ferry: Ferry;
+}
+
+export class HarbourScene {
+  readonly scene = new THREE.Scene();
+  readonly parts: HarbourParts;
+  readonly metrics: SceneMetrics;
+  private readonly disposables: { dispose(): void }[] = [];
+
+  constructor() {
+    const scene = this.scene;
+    scene.fog = new THREE.Fog(COLORS.fog, LIGHTS.fogNear, LIGHTS.fogFar);
+
+    // --- Materials: five in total, shared by everything. ---
+    const lit = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const additive = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      // Additive light does not depend on draw order, so one pass is enough. Without this,
+      // a transparent double-sided material is drawn twice.
+      forceSinglePass: true,
+      // Fog would add its own colour to the glow. The streaks are all inside the harbour, so skip it.
+      fog: false,
+    });
+    const water = new THREE.MeshPhongMaterial({
+      vertexColors: true,
+      specular: 0x1b4a52,
+      shininess: 40,
+    });
+    const treeLightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const starMaterial = new THREE.MeshBasicMaterial({ color: COLORS.treeStar });
+    this.disposables.push(lit, glowMaterial, additive, water, treeLightMaterial, starMaterial);
+
+    // --- Lighting: a dim night. Cool moonlight from behind the skyline, a hint of fill from the camera side. ---
+    const hemi = new THREE.HemisphereLight(LIGHTS.hemiSky, LIGHTS.hemiGround, LIGHTS.hemiIntensity);
+    const moon = new THREE.DirectionalLight(LIGHTS.moonColor, LIGHTS.moonIntensity);
+    moon.position.set(...LIGHTS.moonPosition);
+    const fill = new THREE.DirectionalLight(LIGHTS.fillColor, LIGHTS.fillIntensity);
+    fill.position.set(...LIGHTS.fillPosition);
+    scene.add(hemi, moon, fill);
+
+    // --- Build the parts. ---
+    const rng = new Rng(1224);
+    const glow = new VertexBatch();
+
+    const skyline: Skyline = buildSkyline(glow, rng);
+    const farShore = buildFarShore(glow, rng);
+    const hills = buildHills(glow);
+    const promenade: Promenade = buildPromenade(glow);
+
+    const tree = buildChristmasTree(lit, treeLightMaterial, starMaterial);
+    const ferry = buildFerry(lit, glowMaterial, additive);
+
+    const treeColors = [0xffd36e, 0xffb04a, 0xe2584a, 0x5fd39a, 0x7fe0e0];
+    const waterLight = buildWaterLight({
+      windows: skyline.windowLights,
+      farShoreLights: farShore.lights,
+      lamps: promenade.lamps,
+      treeX: PLACEMENT.tree.x,
+      treeZ: PLACEMENT.tree.z,
+      treeColors,
+    });
+
+    const make = (geometry: THREE.BufferGeometry, material: THREE.Material, name: string): THREE.Mesh => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      this.disposables.push(geometry);
+      return mesh;
+    };
+
+    const waterMesh = make(buildWaterGeometry(), water, "water");
+    const waterLightMesh = make(waterLight.build(), additive, "water-light");
+    waterLightMesh.renderOrder = 2;
+    const farShoreMesh = make(farShore.ground.build(), lit, "far-shore");
+    const skylineMesh = make(skyline.body.build(), lit, "skyline");
+    const hillsMesh = make(hills.geometry, lit, "hills");
+    const promenadeMesh = make(promenade.body.build(), lit, "promenade");
+    const clockMesh = make(promenade.clockTower.build(), lit, "clock-tower");
+    const glowMesh = make(glow.build(), glowMaterial, "glow");
+
+    scene.add(
+      waterMesh,
+      waterLightMesh,
+      farShoreMesh,
+      skylineMesh,
+      hillsMesh,
+      promenadeMesh,
+      clockMesh,
+      glowMesh,
+      tree.group,
+      ferry.root,
+    );
+    this.disposables.push(
+      tree.body.geometry,
+      tree.star.geometry,
+      tree.lights.geometry,
+      ferry.reflection.geometry,
+    );
+
+    scene.updateMatrixWorld(true);
+
+    this.parts = {
+      water: waterMesh,
+      waterLight: waterLightMesh,
+      farShore: farShoreMesh,
+      skyline: skylineMesh,
+      hills: hillsMesh,
+      promenade: promenadeMesh,
+      clockTower: clockMesh,
+      glow: glowMesh,
+      tree,
+      ferry,
+    };
+
+    this.metrics = {
+      treeHeight: measureTreeHeight(tree),
+      clockTowerHeight: promenade.clockTowerHeight,
+      lampHeight: promenade.lamps[0]?.height ?? SIZES.lampHeight,
+      ferryHeight: ferry.height,
+      hillPeakHeight: hills.peakHeight,
+      buildings: skyline.records,
+    };
+  }
+
+  dispose(): void {
+    for (const d of this.disposables) d.dispose();
+  }
+}
