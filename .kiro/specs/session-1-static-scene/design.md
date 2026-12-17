@@ -12,46 +12,43 @@ dev-tools.ts (dev server only) --> proportions.ts, rig, stats
 
 ## World
 
-x along the harbour (east is to the left of the default view, as from Tsim Sha Tsui facing south), z across it with the camera on +z, y up. Ground is y = 0 and water is y = -1.
+x runs along the harbour and is flipped from the map: east is to the left of the default view, west to the right, as from Tsim Sha Tsui facing south. z runs across it with the camera on +z, so north is +z. Ground is y = 0 and water is y = -1. The world origin is the pier at the tip of Tsim Sha Tsui, and one map pixel is 0.55 world units (`MAP_SCALE`). The conversion is a rotation by 180 degrees, so the map is not mirrored.
 
-### Curved shores
+### Tracing the coastline
 
-There is no straight shoreline anywhere. `shore.ts` holds two curves, `ISLAND_SHORE` and `KOWLOON_SHORE`, each a function z(x) with its tangent, its water-facing normal, and a heading for facing the water. The shape comes from `SHORE` in `config.ts`:
+There is no analytic coastline. `map.ts` holds two polylines in map pixels, traced by eye from the map of the harbour (the map was an image in the chat, not a file in the sandbox, so it could not be thresholded or contoured automatically): `KOWLOON_COAST` (the south edge of Kowloon, 31 corners) and `ISLAND_COAST` (the north edge of Hong Kong Island, 34 corners). They are simplified to the corners that show at this scale, so the coast is a low-poly polygon.
 
-- Island: a parabola that bows away at both ends (`bow`), tilted (`skew`, so the east side is nearer), plus two bulges for Wan Chai and Central.
-- Kowloon: a Gaussian peninsula whose tip juts out to z = 2 at x = 14 and falls back by `reachEast` / `reachWest` on each side (east further), then flares out.
+The map was calibrated from labelled places: about 9.4 m per pixel, `x = 445 + (lon - 114.1688) * 10950` and `y = 300 - (lat - 22.2935) * 11806`, with the Star Ferry pier at (445, 300). Two checks: North Point computes to (786, 324) and is labelled at (770, 320); Kowloon Station computes to (362, 170) and the blue station square is at (375, 165). `LANDMARK_GEO` holds the real longitude and latitude of each landmark, and `harbour.landmarks()` reports how far each placed landmark is from its real position.
 
-Everything that follows a shore asks the curve:
+`shore.ts` turns a polyline into a `Shoreline`: z(x) by linear interpolation, the exact edge normals, and the heading that makes a building face the water. At a corner the normal is the average of the two edges and offsets are mitred, so paving and railings wrap the sharp corner at the tip without folding.
 
-| Thing | How it follows the curve |
+| Thing | How it follows the shore |
 | --- | --- |
-| Water | one mesh, each column from the Island curve to the Kowloon curve, so its outline is the harbour |
-| Land, quay wall, kerb, paving | strips (`stripGeometry`) between offset copies of the curve, offset along the normal |
-| Railing, lamps | placed every few units of arc length (`advance`), turned by `headingAt` |
-| Buildings | drawn at the origin, then placed with `placementAt(x, z, heading)` at `pointInland(x, inland)` on their row, so they face the water and are spaced evenly along a slope |
-| Hills | each row of a hill layer is the shore z plus a fixed distance, so the ridges bend with the shore |
-| Reflections | the mirror image must fall between the two curves at that x |
-| Props (tree, clock tower, wheel, ferry) | `PLACES` in `shore.ts`, from the curve |
+| Water | one mesh, a column at every corner of either shore, each column from the Island edge to the Kowloon edge |
+| Land, quay wall, kerb, paving | strips (`stripGeometry`) between offset copies of the shore, with a sample at every corner |
+| Railing, lamps | placed every few units of arc length, turned to face the water |
+| Buildings | drawn at the origin, then placed with `placementAt` on a row `inland` units back from the shore, turned by a smoothed heading (`smoothHeadingAt`) so a row turns gently round a corner |
+| Hills | each row of a hill layer is the shore plus a fixed distance, so the ridges follow the Island |
+| Reflections | the mirror image must fall between the two shores at that x |
+| Props | `PLACES` in `shore.ts`, from their map pixel |
 
-Placement works through `Shape.placement` and `VertexBatch.placement`: a matrix applied to everything added while it is set. Lights to be mirrored in the water go through `Builder.mirror`, which applies the same matrix.
+### Top-down comparison
 
-`harbour.shores()` measures the result: narrowest 83 units at x = 36, 275 and 217 units at the two ends (2.6 times wider), the Island shore turning through 76 degrees and the Kowloon shore through 28.
+`?map` in the address (or `harbour.topDown()`) shows the harbour from straight above, north up, at the scale of the map, with fog off and orbit disabled. Place the map beside it: the outline of the water, the peninsula and the Island shore should match.
 
 ## Camera and frame
 
-Orthographic, azimuth 8 degrees, elevation 42 degrees: a high oblique aerial view. The orbit centre is mid-harbour at (0, 0, -36). Because the shores curve, the water share varies across the frame: 32% of the frame height at the narrowest point and 40 to 49% at the sides. `CAMERA.frameShift` moves the frustum up so the skyline and hills fit while the orbit centre stays on the water. On a narrow window the view height grows so at least `minViewWidth` units stay visible.
+Orthographic, azimuth -7 degrees, elevation 46. The azimuth is chosen so ICC and Two IFC land on the same screen column: ICC is north of its pier, Two IFC south of its, and a -7 degree turn lines them up (`iccVsTwoIfcScreenOffsetPct` is 0). The orbit centre is mid-harbour at (0, 0, -34). `CAMERA.frameShift` moves the frustum so the Peak and the Kowloon rows both fit. Limits: elevation 24 to 62 degrees, azimuth within 62, zoom 0.7 to 4, pan target clamped to a box.
 
-With an orthographic camera there is no perspective, so a height in world units is a height on screen. The tree being 8 units next to a 50-unit tower looks like exactly that ratio from any distance.
-
-Limits: elevation 12 to 62 degrees (the camera is 108 units above the water at the lowest), azimuth within 62 degrees, zoom 0.7 to 4, pan target clamped to a box around the start.
+The elevation floor is 24 degrees because the Kowloon rows between the camera and the tip would otherwise hide the tree: the camera sees every row only when the rows step down as they come inland and the camera looks down on them from at least that angle.
 
 ### Why not a perspective camera
 
-Measured with the same Peak-to-tree framing (see the report in the PR): at 300 units the tree is 38 px (34 now) and Two IFC grows from 36% to 45% of the frame; further away it converges on the orthographic numbers. The gain is 4 px. It would also break the baked reflections, the camera-facing lit lines and the fog tuning, so the camera stays orthographic.
+Measured with the same Peak-to-tree framing: at 300 units the tree is 38 px against 34 (at the earlier framing) and Two IFC grows from 36% to 45% of the frame; further away it converges on the orthographic numbers. It would also break the baked reflections, the camera-facing lit lines and the fog tuning, so the camera stays orthographic.
 
 ### Zoom and draw-on-demand
 
-`OrbitControls` calls its own `update()` inside the wheel and pointer handlers, which uses up the "camera moved" result. A frame loop that asks `controls.update()` once per frame therefore never sees a wheel zoom, and with draw-on-demand the zoom was applied to the camera but never drawn. `HarbourRenderer` now marks the scene dirty from the controls' `change` event, which fires from inside `update()`. Session 2: anything that changes the view from inside an event handler needs the same treatment, or an always-on loop. Zoom speed is 2.2, about 12% per wheel notch.
+`OrbitControls` calls its own `update()` inside the wheel and pointer handlers, which uses up the "camera moved" result. A frame loop that asks `controls.update()` once per frame never sees a wheel zoom, so with draw-on-demand the zoom was applied to the camera but never drawn. `HarbourRenderer` marks the scene dirty from the controls' `change` event, which fires from inside `update()`. Zoom speed is 2.2, about 12% per notch. Anything that changes the view from inside an event handler needs the same treatment, or an always-on loop.
 
 ## Draw calls (14)
 
@@ -72,15 +69,19 @@ Materials: lit (Lambert, vertex colours), floodlit (Lambert with a warm emissive
 
 ## Skyline
 
-Five rows of ordinary buildings, at 10, 19, 28, 37 and 46 units back from the Island water's edge, following the curve and packed close. Rows 3 and 4 use coarser windows (fog hides the detail there). The rows in front of the landmarks stay low near them. Styles: slab, setback, podium with tower, gabled. About one in six tall slab buildings gets a light outline (`outline.ts`, gold and white with a few red and green).
+Island: five rows at 10, 19, 28, 37 and 46 units back from the water's edge, following the traced shore and packed close. The rows in front of a landmark stay low near it. Rows 3 and 4 use coarser windows (fog hides the detail there).
 
-Landmarks (`landmarks.ts`) stand in the middle row, which keeps ordinary buildings out of their footprint. As seen from Tsim Sha Tsui facing south, west is on the right: Central Plaza (x = -66), Bank of China (-28), the Observation Wheel (x = 14, in front of the front row), Two IFC (50) and One IFC (80). Two IFC is `SIZES.twoIfcHeight` = 86. Nothing else is taller than `SIZES.nextTallestMax` = 54 (Bank of China and Central Plaza are 52), so Two IFC stands 1.7 times above the next tallest. This is deliberately wider than the real ratio, as the reference photo shows it. Detail is carried by lit lines (`litEdge`, turned to face the camera): X-braces, gold crown outlines, the Central Plaza crown, the Wheel's rim and spokes. Windows are built by `facade.ts` on each face from four corners, so tapered faces work. Only lit windows exist.
+Kowloon: six rows behind the promenade on both flanks of the peninsula, 16 to 66 units back. Heights step down as the rows come inland, so the camera, which is on the Kowloon side, sees every row, and buildings near the tip are capped low so the tree and the clock tower stay in view. These buildings are turned to show their windows to the camera, are not mirrored in the water (their reflections fall on land) and are not counted in the Island's proportions.
 
-Kowloon-side low-rise stands behind the promenade on both flanks (not mirrored, not counted in the proportions). The Kowloon hills are low and far back so the lowest camera angle still sees the tree and the clock tower over them.
+Landmarks (`landmarks.ts`) are placed from their map pixel with their footprint kept clear of ordinary buildings and of the tree's plaza. All are drawn at the origin and placed with `placementAt`. Each is solid lit: `addFaceGlow` lights the whole facade as a curtain wall (warm white for the offices, blue-white for ICC, silver-blue for Bank of China, warm for the Cultural Centre and the Peninsula), with the window grid on top. Lit lines (`litEdge`, turned to face the camera) are used only where they are the shape: Bank of China's X-braces and the Wheel's rim.
 
 ## Palette
 
-Natural night: sky, fog and water in deep blues (`COLORS` in `config.ts`), buildings and hills dark navy, windows warm yellow and white (`WINDOW_COLORS`), landmark lighting white and gold, Christmas lights red, gold, green and white (`CHRISTMAS_COLORS`), ferry green and white, clock tower cream. The haze (`HAZE`) is a blue-grey wall of additive quads just behind the farthest hills, part of the water-light mesh, so it costs no draw call.
+Natural night, in `COLORS` and `WINDOW_COLORS`: sky, fog and water in deep blues, buildings dark navy but light enough to read, windows warm yellow and white, landmark lighting white and gold, Christmas lights red, gold, green and white (`CHRISTMAS_COLORS`), ferry green and white, clock tower cream. The haze (`HAZE`) is a faint blue-grey wall of additive quads behind the farthest hills, part of the water-light mesh, so it costs no draw call.
+
+## The tree
+
+`tree.ts`: three tiers of foliage on a planter and trunk, built for height 8 and scaled to `SIZES.treeHeight` (12.5), a little wider than tall so it reads from above, with 110 instanced lights (red, gold, green, white) and a star. It has its own material, a Lambert with a green emissive, so the green reads at night (the scene lights alone would leave it black), and this costs no extra draw call. Its plaza is 11.5 units in radius with a ring of 28 lights at its edge, a soft halo behind it, and warm pools and colour spill on the water.
 
 ## Water light
 

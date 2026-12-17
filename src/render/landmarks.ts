@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { Builder, BuildingRecord } from "./building-kit";
 import { COLORS, SIZES } from "./config";
-import { addFacadeWindows, boxFaces, randomStyle, type Face } from "./facade";
-import { prim, triPrismGeometry } from "./geometry";
-import { litEdge, litRing } from "./outline";
+import { addFaceGlow, addFacadeWindows, boxFaces, randomStyle, type Face } from "./facade";
+import { gableGeometry, prim, triPrismGeometry } from "./geometry";
+import { litEdge, litRect, litRing } from "./outline";
 
 const SQRT2 = Math.SQRT2;
 const SQRT3 = Math.sqrt(3);
@@ -69,8 +69,11 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
   const style = randomStyle(b.rng, { lit: 0.82, floorOn: 0.94, bands: false, tint: 0xf2d48a });
   const shaftFaces = boxFaces(x, z, podiumH + 0.6, shaftTop - 0.3, baseHalf, baseHalf, shaftTopHalf, shaftTopHalf);
   const slopeFaces = boxFaces(x, z, shaftTop + 0.2, slopeTop - 0.2, shaftTopHalf, shaftTopHalf, slopeTopHalf, slopeTopHalf);
+  // The tower is lit from inside like a lantern: a warm white curtain wall under the window grid.
+  for (const face of [...shaftFaces, ...slopeFaces]) addFaceGlow(b.glow, face, 0xffeec0, 0.42, 0.26);
   for (const face of [...shaftFaces, ...slopeFaces]) addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
   for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, 8, 7)) {
+    addFaceGlow(b.glow, face, 0xffe0a0, 0.4, 0.34);
     addFacadeWindows(b.glow, face, { ...style, bands: true, lit: 0.7 }, b.rng, b.windowLights);
   }
 
@@ -105,6 +108,7 @@ export function oneIfc(b: Builder, x: number, z: number): BuildingRecord {
   const top = height + 2.6;
   const style = randomStyle(b.rng, { lit: 0.72, floorOn: 0.9, bands: false, tint: 0xfff2d0 });
   for (const face of boxFaces(x, z, 0.8, height - 0.3, half, half)) {
+    addFaceGlow(b.glow, face, 0xffeec0, 0.38, 0.24);
     addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
   }
   litRing(b.glow, x, z, height + 0.2, half + 0.2, GOLD, 0.3);
@@ -150,6 +154,8 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
     [boxFaces(x, z, 0.8, hRight - 0.3, w, w)[1]!, hRight],
     [boxFaces(x, z, 0.8, hLeft - 0.3, w, w)[2]!, hLeft],
   ];
+  // Silver-blue glass, lit from inside.
+  for (const [face] of walls) addFaceGlow(b.glow, face, 0xb8ccf0, 0.34, 0.2);
   for (const [face] of walls) addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
 
   // X-braces: in every 10 units of height, a pair of lit diagonals across the wall.
@@ -241,7 +247,9 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
     [b2, b0],
   ];
   for (const [p, q] of walls) {
-    addFacadeWindows(b.glow, triangleWall(p, q, 0.8, shaftTop - 0.3, centre), style, b.rng, b.windowLights);
+    const wall = triangleWall(p, q, 0.8, shaftTop - 0.3, centre);
+    addFaceGlow(b.glow, wall, 0xffeec0, 0.38, 0.24);
+    addFacadeWindows(b.glow, wall, style, b.rng, b.windowLights);
   }
 
   // Lit crown in three colours, one for each step, plus a lit line up the spire.
@@ -341,4 +349,164 @@ export function observationWheel(b: Builder): BuildingRecord {
     halfWidth: radius,
     height: hubY + radius + 0.55 + 0.5,
   };
+}
+
+// --- Kowloon landmarks -----------------------------------------------------------------------
+//
+// These stand on the Kowloon shore, and the camera sees them from the land side. They are drawn with their
+// +z side towards the camera (the placement turns them), so +z is the face with the windows.
+
+const COOL_WHITE = 0xe8f0ff;
+const WARM = 0xffe0a8;
+
+/**
+ * ICC, the International Commerce Centre in West Kowloon: a slender glass tower with a stepped crown, lit
+ * blue-white. It faces Two IFC across the narrowest part of the harbour.
+ */
+export function icc(b: Builder, x: number, z: number): BuildingRecord {
+  const podiumH = 5;
+  const baseHalf = 4.4;
+  const topHalf = 3.6;
+  const shaftTop = 68;
+  const top = SIZES.iccHeight;
+
+  b.body.add(prim.box(17, podiumH, 13), COLORS.icc, { x, y: podiumH / 2, z });
+  b.body.add(prim.cyl(topHalf * SQRT2, baseHalf * SQRT2, shaftTop - podiumH, 4), COLORS.icc, {
+    x,
+    y: podiumH + (shaftTop - podiumH) / 2,
+    z,
+    ry: Math.PI / 4,
+  });
+  const tiers = [
+    { y0: 68, y1: 73, half: 3.0 },
+    { y0: 73, y1: 77, half: 2.3 },
+    { y0: 77, y1: 79.4, half: 1.5 },
+  ];
+  for (const t of tiers) {
+    b.body.add(prim.box(t.half * 2, t.y1 - t.y0, t.half * 2), COLORS.buildingTop, { x, y: (t.y0 + t.y1) / 2, z });
+  }
+  b.body.add(prim.cyl(0.05, 0.12, top - 79.4, 4), COLORS.metal, { x, y: 79.4 + (top - 79.4) / 2, z });
+  b.glow.gem(x, top, z, 0.4, 0xe0463c);
+
+  const style = randomStyle(b.rng, { lit: 0.86, floorOn: 0.97, bands: false, tint: COOL_WHITE });
+  const shaft = boxFaces(x, z, podiumH + 0.5, shaftTop - 0.3, baseHalf, baseHalf, topHalf, topHalf);
+  for (const face of shaft) {
+    addFaceGlow(b.glow, face, 0xb0c8ff, 0.4, 0.26);
+    addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
+  }
+  for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, 8.5, 6.5)) {
+    addFaceGlow(b.glow, face, 0xffe0a0, 0.36, 0.3);
+    addFacadeWindows(b.glow, face, { ...style, bands: true }, b.rng, b.windowLights);
+  }
+  // The crown is lit in white, and a faint line runs up each corner.
+  for (const t of tiers) litRing(b.glow, x, z, t.y1, t.half, COOL_WHITE, 0.3);
+  return { kind: "landmark", name: "ICC", x, z, halfWidth: 8.5, height: top };
+}
+
+/**
+ * Harbour City: a long warm-lit podium along the west coast of Tsim Sha Tsui with three towers standing on it.
+ * It is drawn along x, 56 units long.
+ */
+export function harbourCity(b: Builder, x: number, z: number): BuildingRecord {
+  const podiumH = 6;
+  const length = 27;
+  b.body.add(prim.box(length, podiumH, 9), COLORS.stone, { x, y: podiumH / 2, z });
+  b.body.add(prim.box(length + 0.4, 0.4, 9.4), COLORS.buildingTop, { x, y: podiumH + 0.2, z });
+  const towers = [
+    { dx: -9, h: 34, w: 6 },
+    { dx: 0, h: 40, w: 6 },
+    { dx: 9, h: 29, w: 6.4 },
+  ];
+  let tallest = podiumH;
+  for (const t of towers) {
+    b.body.add(prim.box(t.w, t.h - podiumH, t.w), COLORS.landmark, { x: x + t.dx, y: podiumH + (t.h - podiumH) / 2, z });
+    b.body.add(prim.box(t.w + 0.3, 0.4, t.w + 0.3), COLORS.buildingTop, { x: x + t.dx, y: t.h + 0.2, z });
+    b.glow.gem(x + t.dx, t.h + 1.2, z, 0.3, 0xe0463c);
+    tallest = Math.max(tallest, t.h + 0.4);
+    const style = randomStyle(b.rng, { lit: 0.9, floorOn: 0.97, bands: false, tint: 0xffe6a8 });
+    for (const face of boxFaces(x + t.dx, z, podiumH + 0.4, t.h - 0.3, t.w / 2, t.w / 2)) {
+      addFaceGlow(b.glow, face, 0xffe0a0, 0.3, 0.2);
+      addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
+    }
+  }
+  // The podium is a shopping mall: bands of bright windows.
+  for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, length / 2, 4.5)) {
+    addFaceGlow(b.glow, face, WARM, 0.42, 0.34);
+    addFacadeWindows(b.glow, face, randomStyle(b.rng, { bands: true, lit: 0.95, floorOn: 1, tint: 0xfff2d0 }), b.rng, b.windowLights);
+  }
+  return { kind: "landmark", name: "Harbour City", x, z, halfWidth: length / 2, height: tallest };
+}
+
+/**
+ * The Hong Kong Cultural Centre: a wide, low, windowless building in warm stone under two long sloping roofs,
+ * on the southern tip of Tsim Sha Tsui next to the clock tower.
+ */
+export function culturalCentre(b: Builder, x: number, z: number): BuildingRecord {
+  const w = 13;
+  const d = 8;
+  const h = 5;
+  b.body.add(prim.box(w, h, d), COLORS.stone, { x, y: h / 2, z });
+  // Two long roofs, each a slope, side by side.
+  b.body.add(gableGeometry(w, 4, d * 0.55), COLORS.cream, { x, y: h, z: z - d * 0.22 });
+  b.body.add(gableGeometry(w, 3, d * 0.45), COLORS.cream, { x, y: h, z: z + d * 0.26 });
+  // Floodlit stone: the faces are washed with warm light.
+  for (const face of boxFaces(x, z, 0.3, h, w / 2, d / 2)) addFaceGlow(b.glow, face, WARM, 0.46, 0.34);
+  litRect(b.glow, x, z, h + 0.25, w / 2, d / 2, WARM, 0.4, 0.9);
+  return { kind: "landmark", name: "Cultural Centre", x, z, halfWidth: w / 2, height: h + 4 };
+}
+
+/**
+ * K11 MUSEA: a stepped museum-mall with planted terraces, lit warm inside and green on its terraces.
+ */
+export function k11Musea(b: Builder, x: number, z: number): BuildingRecord {
+  const tiers = [
+    { half: 6, h: 8 },
+    { half: 4.8, h: 7 },
+    { half: 3.4, h: 6 },
+  ];
+  let y = 0;
+  const style = randomStyle(b.rng, { lit: 0.92, floorOn: 1, bands: false, tint: 0xfff0c8 });
+  for (const t of tiers) {
+    b.body.add(prim.box(t.half * 2, t.h, t.half * 2), COLORS.landmark, { x, y: y + t.h / 2, z });
+    for (const face of boxFaces(x, z, y + 0.4, y + t.h - 0.3, t.half, t.half)) {
+      addFaceGlow(b.glow, face, WARM, 0.4, 0.3);
+      addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
+    }
+    y += t.h;
+    // The terrace on top of each tier is planted, and lit green.
+    litRect(b.glow, x, z, y + 0.15, t.half, t.half, 0x58e08a, 0.5, 0.85);
+  }
+  return { kind: "landmark", name: "K11 MUSEA", x, z, halfWidth: 6, height: y };
+}
+
+/**
+ * The Peninsula Hong Kong: a cream hotel, a tall central block with two lower wings and hipped roofs,
+ * lit warm and floodlit gold at the roofline.
+ */
+export function peninsulaHotel(b: Builder, x: number, z: number): BuildingRecord {
+  const blocks = [
+    { dx: 0, w: 12, d: 7, h: 15 },
+    { dx: -9.5, w: 6, d: 6, h: 11 },
+    { dx: 9.5, w: 6, d: 6, h: 11 },
+  ];
+  let top = 0;
+  for (const blk of blocks) {
+    b.body.add(prim.box(blk.w, blk.h, blk.d), COLORS.cream, { x: x + blk.dx, y: blk.h / 2, z });
+    // A hipped roof: a low four-sided pyramid.
+    const roofH = 2.6;
+    b.body.add(prim.cone(Math.max(blk.w, blk.d) * 0.62, roofH, 4), COLORS.stone, {
+      x: x + blk.dx,
+      y: blk.h + roofH / 2,
+      z,
+      ry: Math.PI / 4,
+    });
+    top = Math.max(top, blk.h + roofH);
+    const style = randomStyle(b.rng, { lit: 0.92, floorOn: 1, bands: false, tint: 0xffe6a8, pitchX: 1.7, pitchY: 1.9 });
+    for (const face of boxFaces(x + blk.dx, z, 0.5, blk.h - 0.3, blk.w / 2, blk.d / 2)) {
+      addFaceGlow(b.glow, face, WARM, 0.46, 0.36);
+      addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
+    }
+    litRect(b.glow, x + blk.dx, z, blk.h + 0.2, blk.w / 2, blk.d / 2, GOLD, 0.34, 0.95);
+  }
+  return { kind: "landmark", name: "The Peninsula", x, z, halfWidth: 15, height: top };
 }

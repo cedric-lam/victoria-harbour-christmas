@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { COLORS, FESTIVE_LIGHT_COLORS, PLACEMENT, WORLD } from "./config";
+import { COLORS, FESTIVE_LIGHT_COLORS, WORLD } from "./config";
 import type { VertexBatch } from "./geometry";
 import { Rng } from "./rng";
-import { ISLAND_SHORE, KOWLOON_SHORE, type Shoreline } from "./shore";
+import { ISLAND_SHORE, KOWLOON_SHORE, PEAK_X, type Shoreline } from "./shore";
 
 interface Peak {
   readonly x: number;
@@ -42,12 +42,12 @@ const LAYERS: readonly LayerSpec[] = [
     baseHeight: 8,
     peaks: [
       // Victoria Peak: one clear summit behind Central, with a shoulder either side.
-      { x: PLACEMENT.peakX, height: 36, width: 24 },
-      { x: -50, height: 16, width: 40 },
-      { x: 95, height: 15, width: 44 },
-      { x: 190, height: 17, width: 62 },
-      { x: -190, height: 15, width: 60 },
-      { x: 300, height: 11, width: 60 },
+      { x: PEAK_X, height: 40, width: 26 },
+      { x: 60, height: 20, width: 40 },
+      { x: -20, height: 15, width: 44 },
+      { x: -110, height: 22, width: 36 },
+      { x: -250, height: 24, width: 60 },
+      { x: 230, height: 14, width: 60 },
     ],
     color: COLORS.hillFar,
     colorTop: 0x1d2c4c,
@@ -303,7 +303,7 @@ export function buildHills(glow: VertexBatch): Hills {
   const peakLayer = layers[0]!;
   const peakColors = [0xfff2d0, 0xffd27a, 0xfff2d0, 0xe83a3a, 0x3fd36a];
   for (let i = 0; i < 7; i++) {
-    const p = peakLayer.pointAt(PLACEMENT.peakX - 3 + i * 1.0, 1);
+    const p = peakLayer.pointAt(PEAK_X - 3 + i * 1.0, 1);
     glow.gem(p.x, p.y + 0.9 + (i % 2) * 0.5, p.z, 0.5, peakColors[i % peakColors.length]!);
     lightCount++;
   }

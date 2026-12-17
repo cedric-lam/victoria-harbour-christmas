@@ -7,10 +7,12 @@ import type { RenderStats } from "../render/harbour-renderer";
 export class Hud {
   private readonly stats: HTMLElement | null;
 
-  constructor(parent: HTMLElement, showStats: boolean) {
+  constructor(parent: HTMLElement, showStats: boolean, mapView = false) {
     const caption = document.createElement("div");
     caption.id = "caption";
-    caption.textContent = "Victoria Harbour \u00b7 drag to look around \u00b7 scroll to zoom";
+    caption.textContent = mapView
+      ? "Victoria Harbour \u00b7 straight down, north up, at the scale of the traced map \u00b7 remove ?map to return"
+      : "Victoria Harbour \u00b7 drag to look around \u00b7 scroll to zoom";
     parent.appendChild(caption);
 
     if (showStats) {

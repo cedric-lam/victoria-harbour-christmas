@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CHRISTMAS_COLORS, COLORS, PLACEMENT, SIZES, WORLD } from "./config";
+import { CHRISTMAS_COLORS, COLORS, SIZES, WORLD } from "./config";
 import { placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import { KOWLOON_SHORE, PLACES, shoreSamples } from "./shore";
 
@@ -154,7 +154,7 @@ export function buildPromenade(glow: VertexBatch): Promenade {
   const body = new Shape();
   const up = new THREE.Vector3(0, 1, 0);
   const toWater = new THREE.Vector3(0, 0, -1);
-  const xs = shoreSamples();
+  const xs = shoreSamples([KOWLOON_SHORE]);
   const edge = (inland: number, y: number): THREE.Vector3[] =>
     xs.map((x) => {
       const p = KOWLOON_SHORE.pointInland(x, inland);
@@ -168,8 +168,8 @@ export function buildPromenade(glow: VertexBatch): Promenade {
   body.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.kerb);
 
   // Paving in long stripes that follow the shore.
-  const stripes = 9;
-  const stripeWidth = 3.4;
+  const stripes = 3;
+  const stripeWidth = 3.6;
   for (let i = 0; i < stripes; i++) {
     const inner = 1.4 + i * stripeWidth;
     body.add(
@@ -179,15 +179,21 @@ export function buildPromenade(glow: VertexBatch): Promenade {
   }
 
   // Round paved places under the tree and in front of the clock tower.
-  body.add(prim.cyl(7.2, 7.2, 0.12, 10), COLORS.plaza, { x: PLACES.tree.x, y: 0.1, z: PLACES.tree.z });
-  body.add(prim.cyl(6.2, 6.2, 0.12, 8), COLORS.plaza, { x: PLACES.clockTower.x, y: 0.1, z: PLACES.clockTower.z });
+  // The tree's plaza is big, with a lit ring of gold at its edge, so the tree stands out as the focus of the foreground.
+  body.add(prim.cyl(11.5, 11.5, 0.12, 14), COLORS.plaza, { x: PLACES.tree.x, y: 0.1, z: PLACES.tree.z });
+  body.add(prim.cyl(8.2, 8.2, 0.16, 14), COLORS.paving[1]!, { x: PLACES.tree.x, y: 0.12, z: PLACES.tree.z });
+  body.add(prim.cyl(8, 8, 0.12, 8), COLORS.plaza, { x: PLACES.clockTower.x, y: 0.1, z: PLACES.clockTower.z });
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    glow.gem(PLACES.tree.x + Math.cos(a) * 10.6, 0.35, PLACES.tree.z + Math.sin(a) * 10.6, 0.2, CHRISTMAS_COLORS[i % 4]!);
+  }
 
   // Railing along the curve: posts, a rail between each pair, and Christmas lights strung along it.
   const railInland = 0.35;
-  let x = -190;
+  let x = -170;
   let previous: { x: number; z: number } | null = null;
   let lightIndex = 0;
-  while (x <= 190) {
+  while (x <= 110) {
     const p = KOWLOON_SHORE.pointInland(x, railInland);
     body.add(prim.box(0.16, 1.1, 0.16), COLORS.metal, { x: p.x, y: 0.55, z: p.z });
     if (previous) {
@@ -214,11 +220,12 @@ export function buildPromenade(glow: VertexBatch): Promenade {
   // Lamp posts along the water's edge, leaving room around the tree and the clock tower.
   const lamps: LampRecord[] = [];
   x = -150;
-  while (x <= 170) {
-    const tooCloseToTree = Math.abs(x - PLACEMENT.tree.x) < 11;
-    const tooCloseToClock = Math.abs(x - PLACEMENT.clockTower.x) < 9;
+  while (x <= 110) {
+    const lampAt = KOWLOON_SHORE.pointInland(x, 2.6);
+    const tooCloseToTree = Math.hypot(lampAt.x - PLACES.tree.x, lampAt.z - PLACES.tree.z) < 15;
+    const tooCloseToClock = Math.hypot(lampAt.x - PLACES.clockTower.x, lampAt.z - PLACES.clockTower.z) < 11;
     if (!tooCloseToTree && !tooCloseToClock) {
-      const p = KOWLOON_SHORE.pointInland(x, 2.6);
+      const p = lampAt;
       const h = SIZES.lampHeight;
       // The lamp is drawn at the origin with its head leaning towards +z, then turned to face the water.
       const lampBody = new Shape();

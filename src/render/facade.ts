@@ -95,10 +95,10 @@ export function randomStyle(rng: Rng, overrides: Partial<WindowStyle> = {}): Win
   return {
     pitchX: rng.range(1.5, 1.9),
     pitchY: rng.range(1.7, 2.1),
-    winW: 0.85,
-    winH: 1.0,
-    floorOn: rng.range(0.55, 0.95),
-    lit: rng.range(0.4, 0.85),
+    winW: 0.95,
+    winH: 1.1,
+    floorOn: rng.range(0.78, 0.99),
+    lit: rng.range(0.6, 0.94),
     bands: rng.chance(0.2),
     tint: rng.weighted(WINDOW_COLORS),
     ...overrides,
@@ -161,7 +161,7 @@ export function addFacadeWindows(
       const uc = (edge + (c + 0.5) * style.pitchX) / width;
       const half = style.winW / 2 / width;
       const color = rng.chance(0.8) ? style.tint : rng.weighted(WINDOW_COLORS);
-      const strength = rng.range(0.5, 0.95);
+      const strength = rng.range(0.78, 1.0);
       pushWindow(glow, tmpLeft, tmpRight, uc - half, uc + half, normal, tmpUp, style.winH, color, strength);
       if (mirrorOut && face.facesHarbour) {
         tmpCentre.lerpVectors(tmpLeft, tmpRight, uc);
@@ -205,4 +205,26 @@ function pushWindow(
   c2.lerpVectors(left, right, u1).add(lift).add(halfUp);
   d.lerpVectors(left, right, u0).add(lift).add(halfUp);
   glow.quad(a.clone(), b.clone(), c2.clone(), d.clone(), color, [strength, strength, strength, strength]);
+}
+
+/**
+ * Lights a whole facade as a curtain wall: one glowing quad over the face, brighter at the foot and fainter at
+ * the top, drawn just under the windows. It is what makes a tower read as a lit mass instead of a dark box.
+ */
+export function addFaceGlow(
+  glow: VertexBatch,
+  face: Face,
+  color: number,
+  bottom: number,
+  top: number,
+): void {
+  const lift = face.normal.clone().multiplyScalar(0.03);
+  glow.quad(
+    face.bl.clone().add(lift),
+    face.br.clone().add(lift),
+    face.tr.clone().add(lift),
+    face.tl.clone().add(lift),
+    color,
+    [bottom, bottom, top, top],
+  );
 }

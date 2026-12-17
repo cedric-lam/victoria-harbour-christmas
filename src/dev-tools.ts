@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { WORLD } from "./render/config";
+import { geoToMap, LANDMARK_GEO, toMap } from "./render/map";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES } from "./render/shore";
 import type { HarbourRenderer } from "./render/harbour-renderer";
 import { checkProportions } from "./render/proportions";
@@ -9,7 +10,10 @@ import { checkProportions } from "./render/proportions";
  *
  *   harbour.proportions()        the tree-versus-buildings checks, with the measured numbers
  *   harbour.stats()              draw calls and triangles of the last frame
- *   harbour.framing()            where the shores, tree and towers land on screen, as a share of the frame
+ *   harbour.framing()            both shores in frame? where the tree, towers and shorelines land, as a share of the frame
+ *   harbour.shores()             width of the harbour along its length, from the traced shores
+ *   harbour.landmarks()          every landmark: world position, map pixel it was placed at, height
+ *   harbour.topDown()            straight-down, north-up view at the scale of the traced map (or open ?map)
  *   harbour.view(az, el, zoom)   put the camera at an angle (degrees) and redraw
  *   harbour.limits()             drive the camera to its extremes and report where it ended up
  *   harbour.help()               this list
@@ -64,19 +68,24 @@ export function createDevTools(renderer: HarbourRenderer) {
       const treePos = parts.tree.group.position;
       const clock = PLACES.clockTower;
       const ferry = parts.ferry.root.position;
-      const ifc = m.buildings.find((b) => b.name === "Two IFC")!;
+      const find = (name: string) => m.buildings.find((b) => b.name === name)!;
+      const ifc = find("Two IFC");
+      const iccB = find("ICC");
+      const tipX = treePos.x;
       const anchors = {
-        "Kowloon tip (water's edge)": at(14, WORLD.waterY, KOWLOON_SHORE.zAt(14)),
+        "Kowloon tip (water's edge)": at(tipX, WORLD.waterY, KOWLOON_SHORE.zAt(tipX)),
         "tree base": at(treePos.x, 0, treePos.z),
         "tree top": at(treePos.x, m.treeHeight, treePos.z),
         "clock tower base": at(clock.x, 0, clock.z),
         "clock tower top": at(clock.x, m.clockTowerHeight, clock.z),
         "ferry": at(ferry.x, 0, ferry.z),
-        "Island shore (centre)": at(36, WORLD.waterY, ISLAND_SHORE.zAt(36)),
-        "Island shore (left)": at(-110, WORLD.waterY, ISLAND_SHORE.zAt(-110)),
-        "Island shore (right)": at(110, WORLD.waterY, ISLAND_SHORE.zAt(110)),
-        "Kowloon shore (left)": at(-110, WORLD.waterY, KOWLOON_SHORE.zAt(-110)),
-        "Kowloon shore (right)": at(110, WORLD.waterY, KOWLOON_SHORE.zAt(110)),
+        "Island shore (left, Causeway Bay)": at(-110, WORLD.waterY, ISLAND_SHORE.zAt(-110)),
+        "Island shore (centre, Wan Chai)": at(-20, WORLD.waterY, ISLAND_SHORE.zAt(-20)),
+        "Island shore (right, Sheung Wan)": at(100, WORLD.waterY, ISLAND_SHORE.zAt(100)),
+        "Kowloon shore (left, Hung Hom)": at(-100, WORLD.waterY, KOWLOON_SHORE.zAt(-100)),
+        "Kowloon shore (right, West Kowloon)": at(75, WORLD.waterY, KOWLOON_SHORE.zAt(75)),
+        "ICC base": at(iccB.x, 0, iccB.z),
+        "ICC top": at(iccB.x, iccB.height, iccB.z),
         "Two IFC base": at(ifc.x, 0, ifc.z),
         "Two IFC top": at(ifc.x, ifc.height, ifc.z),
         "Victoria Peak summit": at(m.summit.x, m.summit.y, m.summit.z),
@@ -84,6 +93,8 @@ export function createDevTools(renderer: HarbourRenderer) {
       const rows = Object.entries(anchors).map(([name, p]) => ({ name, ...p, inFrame: inside(p, 1) }));
       const treeH = anchors["tree base"].y - anchors["tree top"].y;
       const ifcH = anchors["Two IFC base"].y - anchors["Two IFC top"].y;
+      const iccX = anchors["ICC base"].x;
+      const ifcX = anchors["Two IFC base"].x;
       const size = renderer.size;
       return {
         columns: [column(-100), column(0), column(100)],
@@ -93,6 +104,8 @@ export function createDevTools(renderer: HarbourRenderer) {
         treeHeightPx: Math.round((treeH / 100) * size.height),
         twoIfcHeightPct: +ifcH.toFixed(1),
         treeVsTwoIfc: +(treeH / ifcH).toFixed(3),
+        /** ICC and Two IFC should stand one above the other on the screen, so they read as a pair across the water. */
+        iccVsTwoIfcScreenOffsetPct: +Math.abs(iccX - ifcX).toFixed(1),
         canvasPx: size,
       };
     },
@@ -102,7 +115,7 @@ export function createDevTools(renderer: HarbourRenderer) {
      * narrowest, and how much each shore bends. A straight channel has a constant width and constant slopes.
      */
     shores() {
-      const xs = [-300, -250, -200, -150, -100, -50, 0, 36, 50, 100, 150, 200, 250, 300];
+      const xs = [-250, -200, -150, -100, -50, 0, 25, 50, 75, 100];
       const rows = xs.map((x) => {
         const far = ISLAND_SHORE.zAt(x);
         const near = KOWLOON_SHORE.zAt(x);
@@ -121,14 +134,58 @@ export function createDevTools(renderer: HarbourRenderer) {
         Math.max(...rows.map((r) => r[k])) - Math.min(...rows.map((r) => r[k]));
       const summary = {
         narrowest: { x: narrowest.x, width: narrowest.width },
-        widthAtEnds: { left: rows[0]!.width, right: rows[rows.length - 1]!.width },
-        endsOverNarrowest: +(Math.min(rows[0]!.width, rows[rows.length - 1]!.width) / narrowest.width).toFixed(2),
+        widthAtEnds: { east: rows[0]!.width, west: rows[rows.length - 1]!.width },
+        endsOverNarrowest: +(Math.max(rows[0]!.width, rows[rows.length - 1]!.width) / narrowest.width).toFixed(2),
         widthRange: [Math.min(...widths), Math.max(...widths)],
         islandSlopeRangeDeg: +range("islandSlopeDeg").toFixed(1),
         kowloonSlopeRangeDeg: +range("kowloonSlopeDeg").toFixed(1),
       };
       console.table(rows);
       return { summary, rows };
+    },
+
+    /**
+     * Every landmark with its world position and the map pixel it was placed at, so it can be checked against
+     * the map. Heights are measured from the built geometry.
+     */
+    landmarks() {
+      const geoKey: Record<string, keyof typeof LANDMARK_GEO> = {
+        "Two IFC": "twoIfc",
+        "One IFC": "oneIfc",
+        "Observation Wheel": "observationWheel",
+        "Bank of China Tower": "bankOfChina",
+        "Central Plaza": "centralPlaza",
+        ICC: "icc",
+        "Harbour City": "harbourCity",
+        "Cultural Centre": "culturalCentre",
+        "K11 MUSEA": "k11Musea",
+        "The Peninsula": "peninsulaHotel",
+      };
+      const rows = renderer.harbour.metrics.buildings
+        .filter((b) => b.kind === "landmark" || b.kind === "attraction")
+        .map((b) => {
+          const p = toMap(b.x, b.z);
+          const key = geoKey[b.name];
+          const real = key ? geoToMap(LANDMARK_GEO[key][0], LANDMARK_GEO[key][1]) : null;
+          return {
+            name: b.name,
+            side: b.side,
+            placedMap: `${Math.round(p.mx)},${Math.round(p.my)}`,
+            realMap: real ? `${Math.round(real[0])},${Math.round(real[1])}` : "",
+            offsetPx: real ? Math.round(Math.hypot(p.mx - real[0], p.my - real[1])) : 0,
+            height: +b.height.toFixed(1),
+          };
+        });
+      console.table(rows);
+      return rows;
+    },
+
+    /** Straight-down, north-up view at the scale of the traced map. Call with false to go back. */
+    topDown(on = true) {
+      renderer.setTopDown(on);
+      renderer.invalidate();
+      renderer.frame();
+      return { topDown: renderer.isTopDown, mapPixelsPerScreenPixel: +renderer.topDownMapPixelsPerScreenPixel.toFixed(3) };
     },
 
     view(azimuthDeg: number, elevationDeg: number, zoom = 1) {
@@ -173,7 +230,9 @@ export function createDevTools(renderer: HarbourRenderer) {
           "harbour.proportions()       tree vs buildings checks",
           "harbour.stats()             draw calls and triangles",
           "harbour.framing()          both shores in frame? water share, tree and Two IFC on screen",
-          "harbour.shores()           width of the harbour along its length, and how much each shore bends",
+          "harbour.shores()           width of the harbour along its length, from the traced shores",
+          "harbour.landmarks()        landmarks: world position, map pixel, height",
+          "harbour.topDown(on)        straight-down north-up view at the map scale",
           "harbour.view(az, el, zoom)  set camera angle (degrees)",
           "harbour.limits()            check the camera limits",
         ].join("\n"),

@@ -7,7 +7,10 @@ const skyCanvas = document.getElementById("sky");
 if (!container || !(skyCanvas instanceof HTMLCanvasElement)) throw new Error("Missing #app or #sky element");
 
 const renderer = new HarbourRenderer(container, skyCanvas);
-const hud = new Hud(document.body, new URLSearchParams(location.search).has("stats"));
+const params = new URLSearchParams(location.search);
+const hud = new Hud(document.body, params.has("stats"), params.has("map"));
+// ?map shows the harbour from straight above, north up, at the scale of the map the coastline was traced from.
+if (params.has("map")) renderer.setTopDown(true);
 
 if (import.meta.env.DEV) {
   (window as unknown as { harbour: unknown }).harbour = createDevTools(renderer);

@@ -1,4 +1,4 @@
-import { PROPORTION_RULES } from "./config";
+import { PROPORTION_RULES, SIZES } from "./config";
 import type { BuildingRecord } from "./skyline";
 
 /** Heights measured from the geometry that was actually built, all from the ground (y = 0). */
@@ -32,10 +32,14 @@ export function checkProportions(m: SceneMetrics): ProportionCheck[] {
   const heights = (kind: BuildingRecord["kind"]): number[] =>
     m.buildings.filter((b) => b.kind === kind).map((b) => b.height);
   const mids = heights("mid");
-  const towers = [...heights("tower"), ...heights("landmark")];
+  // Skyline towers: ordinary towers and the tall landmarks. Low landmarks (the Cultural Centre, K11 MUSEA) are not towers.
+  const towers = [...heights("tower"), ...heights("landmark").filter((h) => h >= SIZES.skylineTowerMin)];
   const tallest = Math.max(...m.buildings.map((b) => b.height));
-  const byHeight = [...m.buildings].sort((a, b) => b.height - a.height);
-  const nextTallest = byHeight[1]!;
+  // Two IFC is the tallest on the Island. ICC, in West Kowloon, is its pair across the water.
+  const island = m.buildings.filter((b) => b.side === "island" || b.side === undefined).sort((a, b) => b.height - a.height);
+  const twoIfc = island[0]!;
+  const nextIsland = island[1]!;
+  const iccB = m.buildings.find((b) => b.name === "ICC");
   const shortestTower = Math.min(...towers);
   const medianMid = median(mids);
   const R = PROPORTION_RULES;
@@ -67,9 +71,14 @@ export function checkProportions(m: SceneMetrics): ProportionCheck[] {
       detail: `clock tower ${f(m.clockTowerHeight)}, tree ${f(m.treeHeight)}, tallest ${f(tallest)}`,
     },
     {
-      rule: `${byHeight[0]!.name} is at least ${R.tallestVsNext}x the next tallest building`,
-      ok: byHeight[0]!.name === "Two IFC" && byHeight[0]!.height >= nextTallest.height * R.tallestVsNext,
-      detail: `${byHeight[0]!.name} ${f(byHeight[0]!.height)} vs ${nextTallest.name} ${f(nextTallest.height)} = ${f(byHeight[0]!.height / nextTallest.height)}x`,
+      rule: `Two IFC is at least ${R.tallestVsNext}x the next tallest building on the Island`,
+      ok: twoIfc.name === "Two IFC" && twoIfc.height >= nextIsland.height * R.tallestVsNext,
+      detail: `${twoIfc.name} ${f(twoIfc.height)} vs ${nextIsland.name} ${f(nextIsland.height)} = ${f(twoIfc.height / nextIsland.height)}x`,
+    },
+    {
+      rule: `ICC is ${R.iccVsTwoIfc[0] * 100}% to ${R.iccVsTwoIfc[1] * 100}% of Two IFC, so the two read as a pair across the harbour`,
+      ok: !!iccB && iccB.height >= twoIfc.height * R.iccVsTwoIfc[0] && iccB.height <= twoIfc.height * R.iccVsTwoIfc[1],
+      detail: iccB ? `ICC ${f(iccB.height)} vs Two IFC ${f(twoIfc.height)} = ${f((iccB.height / twoIfc.height) * 100)}%` : "ICC not found",
     },
   ];
 }

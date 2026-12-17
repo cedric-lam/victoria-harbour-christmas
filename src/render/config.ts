@@ -14,50 +14,10 @@ export const WORLD = {
   halfWidth: 380,
 } as const;
 
-/**
- * The two shorelines. They are curves, not lines: the harbour is narrowest in the middle and opens up
- * at both ends, like the real one.
- *
- * The Island shore (far) bows away from the viewer at both ends, runs at a slight angle, and has two
- * small bulges where land was reclaimed (Wan Chai and Central). The Kowloon shore (near) is a peninsula:
- * its tip juts out towards the Island at Tsim Sha Tsui and the shore falls back on both sides.
- */
-export const SHORE = {
-  island: {
-    /** z of the shoreline at its centre, where the harbour is narrowest. */
-    z: -84,
-    /** Where along x the narrowest point is. */
-    centreX: 36,
-    /** How fast the shore bows away from the viewer, per unit of x squared. */
-    bow: 0.0013,
-    /** Slope added along x: the far shore is nearer on the east side (left) than the west side (right). */
-    skew: -0.06,
-    /** Reclaimed land that juts out towards the viewer: Wan Chai and Central. */
-    bulges: [
-      { x: -60, height: 8, width: 34 },
-      { x: 52, height: 6, width: 30 },
-    ],
-  },
-  kowloon: {
-    /** z of the tip of the peninsula, its point nearest the Island. */
-    tipZ: 2,
-    tipX: 14,
-    /** How far the shore falls back from the tip on the east side (left of the default view) and the west side (right). */
-    reachEast: 28,
-    reachWest: 13,
-    /** Half width of the peninsula. */
-    width: 62,
-    /** Beyond the peninsula the shore keeps falling back, faster the further out, east and west. */
-    flareEast: 0.0005,
-    flareWest: 0.0002,
-    flareFrom: 50,
-  },
-} as const;
-
 /** Heights that the proportions are judged by. Buildings and the tree are built to these numbers. */
 export const SIZES = {
   /** The Christmas tree, from the ground to the tip of the star. Must stay a mid-rise or less. */
-  treeHeight: 8,
+  treeHeight: 12.5,
   /** Mid-rise buildings on the far shore are this tall (roof height). */
   midRise: { min: 9, max: 16 },
   /** Low-rise podiums and shopfronts. */
@@ -67,8 +27,12 @@ export const SIZES = {
   clockTowerHeight: 16.5,
   /** Two IFC is the tallest building on the Island side. */
   twoIfcHeight: 86,
-  /** No other building may be taller than this, so Two IFC stays the clear tallest. */
+  /** No other Island building may be taller than this, so Two IFC stays the clear tallest there. */
   nextTallestMax: 54,
+  /** ICC in West Kowloon faces Two IFC across the harbour. It is a little shorter in the scene, so the pair reads together. */
+  iccHeight: 80,
+  /** Tallest ordinary building on the Kowloon side. */
+  kowloonTallestMax: 46,
   lampHeight: 3.8,
   ferryLength: 14,
 } as const;
@@ -78,44 +42,36 @@ export const PROPORTION_RULES = {
   /** The tree is at most this fraction of the height of the median mid-rise building (1 = as tall). */
   treeVsMedianMidRise: 1,
   /** The tree is at most this fraction of the shortest skyline tower. */
-  treeVsShortestTower: 0.4,
+  treeVsShortestTower: 0.6,
   /** The tree is at most this fraction of the tallest building in the scene. */
   treeVsTallestBuilding: 0.2,
   /** The tree is at least this many times a lamp post, so it still reads as a tree. */
   treeVsLampMin: 1.8,
-  /** Two IFC is at least this many times the height of the next tallest building. */
+  /** Two IFC is at least this many times the height of the next tallest Island building. */
   tallestVsNext: 1.5,
+  /** ICC is between these fractions of Two IFC's height, so the two read as a pair. */
+  iccVsTwoIfc: [0.85, 1] as readonly [number, number],
 } as const;
 
-/**
- * Where the main props stand. Positions along the shore are given as x; the z comes from the shoreline
- * curve, so a prop always stands on its shore. `inland` is how far back from the water's edge it stands.
- */
+/** The ferry's heading, in radians, added to the direction of its route. Where props stand comes from the map: see `map.ts`. */
 export const PLACEMENT = {
-  /** The Christmas tree and the clock tower stand on the tip of the Kowloon peninsula, facing the Island. */
-  tree: { x: 30, inland: 9 },
-  clockTower: { x: -4, inland: 9 },
-  /** Mid-harbour. z is halfway between the shores at this x. */
-  ferry: { x: -30, heading: -0.12 },
-  /** The Observation Wheel stands on the Central waterfront, in front of the buildings. */
-  wheel: { x: 14, inland: 6 },
-  /** Victoria Peak: the highest point of the far hills, behind Central. */
-  peakX: 24,
+  /** The Star Ferry route runs from the pier at the tip of Tsim Sha Tsui to the Central piers: about 50 degrees. */
+  ferry: { heading: 0.88 },
 } as const;
 
 export const CAMERA = {
   /** Horizontal angle of the camera around the scene. 0 looks straight across the harbour. */
-  azimuthDeg: 8,
+  azimuthDeg: -7,
   /** A high oblique aerial view: high enough to see both shores and down into the harbour. */
-  elevationDeg: 42,
+  elevationDeg: 46,
   /** How far the camera sits from its target. With an orthographic camera this only has to clear the scene. */
   distance: 520,
   near: 1,
   far: 1700,
   /** World units visible from top to bottom at zoom 1. */
-  viewHeight: 176,
+  viewHeight: 228,
   /** Moves the frame up from the orbit centre, so the orbit centre can sit mid-harbour while the skyline fits. */
-  frameShift: 40,
+  frameShift: 14,
   /** On a narrow window the view widens so at least this much of the harbour is visible. */
   minViewWidth: 260,
   /** Where the camera looks at start: the middle of the harbour. */
@@ -123,7 +79,7 @@ export const CAMERA = {
   zoomMin: 0.7,
   zoomMax: 4,
   /** Lowest and highest elevation the user can orbit to. The camera never goes near the water plane. */
-  minElevationDeg: 12,
+  minElevationDeg: 24,
   maxElevationDeg: 62,
   /** The user can swing this far left and right of straight-on. */
   maxAzimuthDeg: 62,
@@ -139,42 +95,47 @@ export const MAX_PIXEL_RATIO = 1.5;
  * white and gold on the landmarks, green on the Star Ferry, red, gold and green on the Christmas decorations.
  */
 export const COLORS = {
-  skyTop: 0x02040a,
-  skyMid: 0x050a18,
-  skyHorizon: 0x0d1a34,
-  fog: 0x0a1428,
+  skyTop: 0x03060f,
+  skyMid: 0x07102a,
+  skyHorizon: 0x142446,
+  fog: 0x0e1a34,
 
-  waterNear: 0x040a1a,
-  waterFar: 0x0a1a38,
-  land: 0x070b14,
-  quay: 0x16233a,
+  waterNear: 0x050d22,
+  waterFar: 0x0e2148,
+  land: 0x161e36,
+  quay: 0x1c2a46,
 
-  buildings: [0x0c1220, 0x0e1626, 0x101a2c, 0x0a0f1c, 0x121c30, 0x0d1424],
-  buildingTop: 0x1c2a44,
-  landmark: 0x1e2e4a,
+  buildings: [0x182540, 0x1c2b49, 0x203150, 0x16203a, 0x243658, 0x1a2745],
+  buildingTop: 0x2e4166,
+  landmark: 0x2c4166,
   /** Bank of China Tower reads lighter than its neighbours, like its silver-blue glass. */
-  bankOfChina: 0x34496c,
-  ifc: 0x2a3a58,
-  roofMetal: 0x26364f,
+  bankOfChina: 0x4a6590,
+  ifc: 0x3a5078,
+  icc: 0x34507c,
+  roofMetal: 0x354a6c,
 
-  hillNear: 0x0b1424,
-  hillFar: 0x101c34,
+  hillNear: 0x101a30,
+  hillFar: 0x16233f,
 
-  paving: [0x131b2c, 0x172136],
-  kerb: 0x2a3a58,
-  metal: 0x080c16,
-  plaza: 0x1f2c46,
+  paving: [0x1a2540, 0x1f2c4a],
+  kerb: 0x34476c,
+  metal: 0x0a0e1a,
+  plaza: 0x2c3c5e,
 
-  clockCream: 0xcfc59a,
-  clockCreamShade: 0xa89f78,
-  clockRoof: 0x3a4a62,
-  clockBody: 0x080c16,
+  clockCream: 0xdccf9e,
+  clockCreamShade: 0xb5a97e,
+  clockRoof: 0x4a5a74,
+  clockBody: 0x0a0e1a,
   clockTrim: 0xb8ae86,
   clockFace: 0xf0e6c0,
 
-  treeFoliage: [0x1a6a3a, 0x1e7a42, 0x155a30],
-  treeTrunk: 0x3a2c20,
-  treePlanter: 0x2a3a4a,
+  /** Warm stone and cream for the Cultural Centre and the Peninsula. */
+  stone: 0xb0a47c,
+  cream: 0xd8ceb0,
+
+  treeFoliage: [0x2a8a4a, 0x309a52, 0x237a40],
+  treeTrunk: 0x4a3a28,
+  treePlanter: 0x3a4a60,
   treeStar: 0xffd36e,
 
   ferryGreen: 0x2a9d5c,
@@ -194,16 +155,16 @@ export const WINDOW_COLORS = [
 ] as const;
 
 export const LIGHTS = {
-  hemiSky: 0x5a6f9c,
-  hemiGround: 0x0a0c16,
-  hemiIntensity: 1.4,
+  hemiSky: 0x7388b8,
+  hemiGround: 0x0e1220,
+  hemiIntensity: 1.9,
   /** Moon, behind the far shore, so the skyline faces stay dark and the water catches glints. */
-  moonColor: 0xb8c8e8,
-  moonIntensity: 1.8,
+  moonColor: 0xc8d4f0,
+  moonIntensity: 2.0,
   moonPosition: [-90, 70, -180] as const,
   /** A dim fill from the camera side so building faces keep a hint of form. */
-  fillColor: 0x6a78a0,
-  fillIntensity: 0.9,
+  fillColor: 0x8a96b8,
+  fillIntensity: 1.2,
   fillPosition: [110, 70, 140] as const,
   /** Fog starts this far behind the camera's orbit centre and is complete at `fogFar`. */
   fogNear: 500,
@@ -224,7 +185,7 @@ export const CHRISTMAS_COLORS = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0] as cons
 
 /** How many lights wind round the Christmas tree. */
 export const COUNTS = {
-  treeLights: 64,
+  treeLights: 110,
 };
 
 /** Coloured outlines on a few buildings, as on the real waterfront at Christmas. Mostly gold and white. */
@@ -237,7 +198,7 @@ export const OUTLINE_COLORS = [
 
 /** The haze above the city: a subtle blue-grey. */
 export const HAZE = {
-  color: 0x5a6c92,
+  color: 0x6a7ca2,
   /** How far behind the farthest hills the haze wall stands. */
   behindHills: 10,
   halfWidth: 900,

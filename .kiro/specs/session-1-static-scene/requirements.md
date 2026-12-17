@@ -4,72 +4,54 @@ Core rules (mood, subject, proportions, UI, performance) are in `.kiro/steering/
 
 ## Introduction
 
-A runnable browser scene of Victoria Harbour at night. Nothing moves except the camera. The goal of this session is composition and proportions.
+A runnable browser scene of Victoria Harbour at night. Nothing moves except the camera. The goal of this session is the real geography, composition and proportions.
 
 ## Requirements
 
-### R1. Composition
+### R1. Real geography
 
-1. The default view SHALL be a high oblique aerial view (about 42 degrees up) in which BOTH shores are inside the frame at once: the Tsim Sha Tsui promenade with the tree and the clock tower in the lower foreground, the harbour in the middle, the Hong Kong Island skyline with Victoria Peak behind it across the water. `harbour.framing()` reports `bothShoresInFrame: true`.
-2. The shorelines SHALL be curves, not straight lines, and SHALL NOT be parallel. The Kowloon shore is a peninsula whose tip juts towards the Island at Tsim Sha Tsui and falls back on both sides. The Island shore is a long arc at an angle to it, bowing away at both ends, with small bulges for Wan Chai and Central. The harbour SHALL be narrowest in the middle (near Central and the tip) and at least twice as wide at both ends. `harbour.shores()` reports the width along the harbour and how much each shore bends.
-3. The water SHALL be the shape between the two curves. Its share of the frame height is 30% or more at the narrowest point and more at the sides (`harbour.framing()`).
-4. The skyline SHALL be the largest visual mass in the default view.
-5. The palette SHALL be a natural night palette: deep blue sky and water, dark navy buildings, warm yellow-white windows, white and gold on the landmarks, green on the Star Ferry, red, gold and green on the Christmas decorations. There SHALL be no teal wash over the scene and no pink or magenta. Any haze is a subtle blue-grey.
+1. The coastline SHALL be traced from a map of Victoria Harbour, not invented: `src/render/map.ts` holds the traced corners of the Kowloon shore and the Island shore in map pixels, simplified into low-poly polygons.
+2. The Kowloon shore SHALL show West Kowloon jutting out, the Tsim Sha Tsui peninsula with its tip pointing at the Island, Hung Hom bay to the east, and the Kai Tak runway.
+3. The Island shore SHALL run Sheung Wan, Central (the reclamation jutting out at Two IFC), Admiralty, Wan Chai, Causeway Bay, then turn north-east to North Point.
+4. The water SHALL be the polygon between the two shores. Seen from straight above (`?map` or `harbour.topDown()`), north up, its outline SHALL match the map.
+5. The harbour SHALL be narrowest between the Tsim Sha Tsui tip and Wan Chai (64 units) and wider to the east and west (`harbour.shores()`).
 
-### R2. Far shore
+### R2. Landmarks at their real positions
 
-1. The skyline SHALL be dense: five rows of buildings about 9 units apart, each row following the curve of the Island shore with every building turned to face the water, taller towards the back so the mass climbs towards the hills, with lit windows (unlit windows are not drawn, mostly warm yellow and white) and rooftop details.
-2. The skyline SHALL be recognisably Hong Kong Island, in the order seen from Tsim Sha Tsui facing south (Wan Chai on the left, Central on the right), from simple geometry:
-   - Two IFC: a tall tower that tapers into a sloped crown with stepped tiers and a spire, outlined in gold. It is clearly the tallest building: at least 1.5 times the next tallest (86 against 52). One IFC stands next to it.
-   - Bank of China Tower: four triangular columns of different heights, with X-braces drawn as lit lines on the walls.
-   - Central Plaza: a triangular tower with a stepped pyramid roof and a spire, lit in gold and white.
-   - The Hong Kong Observation Wheel on the Central waterfront, with a lit rim, spokes and cabins.
-3. Some ordinary buildings SHALL have light outlines along their edges, mostly gold and white with a few red and green.
-4. Hills SHALL stand behind the Island curve, with a clear Victoria Peak summit and a cluster of lights on top, and lower hills SHALL stand behind Kowloon. Strings of small lights SHALL lie on the hill surface, some in red, gold and green.
+1. Landmark positions SHALL come from their real longitude and latitude through the map calibration (`LANDMARK_GEO`, `geoToMap`). `harbour.landmarks()` lists the offset of each from its true position. Offsets SHALL be 20 pixels (about 190 m) or less.
+2. Island: Two IFC (the tallest, 86, at least 1.5 times the next tallest Island building), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, Victoria Peak behind Sheung Wan and Central with a cluster of lights on the summit.
+3. Kowloon: ICC in West Kowloon, 93% of the height of Two IFC and straight across the harbour from it on the screen (`iccVsTwoIfcScreenOffsetPct` is 0 in the default view); Harbour City on the west coast of the peninsula; the Cultural Centre, the clock tower, K11 MUSEA and the Peninsula on the tip and its east side.
+4. From Tsim Sha Tsui facing south, west is on the right. Left to right: Central Plaza, Bank of China, the Wheel, Two IFC and One IFC.
 
-### R3. Near shore
+### R3. Both shores are dense and lit
 
-1. The promenade SHALL wrap round the tip of the peninsula, with a quay edge, a railing strung with red, gold and green lights, and lamp posts with lit bulbs, all following the curve.
-2. A cream clock tower with lit clock faces and a pyramid top SHALL stand on the tip (the Tsim Sha Tsui Clock Tower), facing the Island.
-3. The scene SHALL contain exactly one Christmas tree, on the tip, with a star and red, gold, green and white lights.
-4. Low and mid-rise Kowloon buildings SHALL stand behind the promenade on both flanks of the peninsula, leaving the tip open.
+1. The Island side SHALL have five rows of buildings following the shore, and the Kowloon side four to six rows behind the promenade on both flanks of the peninsula, stepping down as they come inland so the camera sees every row.
+2. The city SHALL be bright: most windows lit, warm yellow-white, with a lit curtain wall under the windows of the tall buildings. Landmarks SHALL be solid lit masses (white and gold), not dark boxes with wireframe outlines.
+3. The palette SHALL be a natural night: deep blue sky and water, dark navy buildings, warm yellow-white windows, white and gold landmark lighting, a green and white Star Ferry, red, gold and green Christmas lights. No teal wash. No pink or magenta. Any haze is a subtle blue-grey.
 
-### R4. Proportions
+### R4. The tree and the foreground
 
-1. The tree SHALL be no taller than the median mid-rise building.
-2. The tree SHALL be at most 40% of the shortest skyline tower and at most 20% of the tallest building.
-3. The tree SHALL be at least 1.8 times the height of a lamp post, and SHALL stay clearly visible in the lower foreground: a lit silhouette with a warm halo. Its size is not increased to do this.
-4. The clock tower SHALL be taller than the tree and shorter than half the tallest building.
-5. The heights SHALL be measured from the built geometry and reported by `harbour.proportions()`. The on-screen size of the tree against the tallest tower SHALL be reported by `harbour.framing()`.
+1. The scene SHALL contain exactly one Christmas tree, on the Tsim Sha Tsui tip, facing the Island, with a large lit plaza, a star, and many bright red, gold, green and white lights. The tree is self-lit green so its shape reads, and it is about 12.5 tall.
+2. A cream clock tower with a lit clock face and a pyramid top SHALL stand beside it, with the Cultural Centre and K11 MUSEA on the tip.
+3. The promenade SHALL wrap round the tip, with railing lights in red, gold and green and lamp posts.
+4. The tree SHALL be no taller than the median mid-rise, at most 60% of the shortest skyline tower, at most 20% of the tallest building, and at least 1.8 times a lamp post. Heights are measured from the built geometry (`harbour.proportions()`).
 
-### R5. Ferry
+### R5. Ferry and water
 
-1. A Star Ferry SHALL float between the shores: green and white, a double-ended low-poly hull, two decks with lit windows. It SHALL be static.
+1. A Star Ferry SHALL float mid-harbour on the route between the Tsim Sha Tsui pier and Central: green and white, a double-ended low-poly hull, two decks. It SHALL be static and not hidden by buildings.
+2. The water SHALL be dark with faceted shading, with light streaks under the Island skyline and spill from the tree and lamps. There SHALL be no post-processing.
 
-### R6. Water
+### R6. Camera
 
-1. The water SHALL be dark with faceted shading.
-2. There SHALL be light streaks under the skyline, mostly warm yellow with gold and white glints under the landmarks and outlined towers, and spill from the tree and the lamps. The streaks SHALL read as vertical in the default view.
-3. A subtle blue-grey haze SHALL glow above the skyline and the hills.
-4. There SHALL be no post-processing.
+1. The camera SHALL be orthographic, a high oblique aerial view about 46 degrees up and 7 degrees round to the east, so ICC and Two IFC stand one above the other.
+2. In the default view BOTH shores SHALL be inside the frame, neither shore a thin strip: the Kowloon peninsula and its buildings fill the lower third, the Island skyline and the Peak the top half, the harbour sits between (`harbour.framing()` reports `bothShoresInFrame: true`).
+3. The user SHALL be able to orbit (left drag), pan (right drag, limited) and zoom (wheel). One wheel notch SHALL change the view by about 12% and the scene SHALL be redrawn at once.
+4. Elevation SHALL stay between 24 and 62 degrees, azimuth within 62 degrees, zoom between 0.7 and 4. The 24 degree floor keeps the Kowloon rows from hiding the tree. A perspective camera was measured and not adopted.
 
-### R7. Camera
+### R7. UI and performance
 
-1. The camera SHALL be orthographic, at about 10 degrees azimuth and 42 degrees elevation.
-2. The user SHALL be able to orbit (left drag), pan (right drag, limited) and zoom (wheel). A wheel notch SHALL change the view by about 12% and the scene SHALL be redrawn at once. A perspective camera was measured and not adopted: at the same framing it makes the tree 4 pixels taller (38 against 34) and inflates the skyline.
-3. Elevation SHALL stay between 12 and 62 degrees, azimuth within 62 degrees of straight on, zoom between 0.7 and 4, so the camera cannot go under or near the water.
-4. The view SHALL stay fitted when the window is resized.
-
-### R8. UI
-
-1. The only text SHALL be one dim caption, plus a dim stats line when `?stats` is in the address.
-2. No element SHALL be bright or white.
-
-### R9. Performance
-
-1. The scene SHALL use at most about 20 draw calls and 50,000 triangles (14 and 47,716 now).
-2. The scene SHALL draw only when the camera moves or the window changes.
-3. Repeated geometry SHALL be merged or instanced.
+1. The only text SHALL be one dim caption, plus a dim stats line when `?stats` is in the address. Nothing bright.
+2. At most about 20 draw calls (14 now) and 100,000 triangles (about 66,000 now). Repeated geometry SHALL be merged or instanced. The scene SHALL draw only when the camera moves or the window changes.
 
 ## Out of scope
 
@@ -77,8 +59,8 @@ Falling snow, the ferry crossing, clicking the tree, music, any animation. These
 
 ## Acceptance test
 
-1. `npm run dev`, open http://localhost:5173/?stats. The scene appears with no console errors. The stats line shows 14 draw calls.
-2. The Island shore is a visible curve that runs at an angle across the frame, the Kowloon tip bulges into the water at the bottom with the promenade wrapped round it, and the water between them is narrowest in the middle and opens up to both sides. The dense skyline with the Peak behind it fills the top. From left to right on the skyline: Central Plaza, Bank of China, the Wheel in front, Two IFC (far taller than anything else) and One IFC.
-3. Console: `harbour.proportions()` prints PASS for every row. `harbour.framing()` shows `bothShoresInFrame` true. `harbour.shores()` shows the narrowest width in the middle and `endsOverNarrowest` of at least 2.
-4. Drag to orbit down as far as it goes. The camera stops above the water. Scroll the wheel over the scene: it zooms at once, and stops at both ends.
-5. Resize the window. The harbour stays in frame.
+1. `npm run dev`, open http://localhost:5173/?stats. The stats line shows 14 draw calls.
+2. Open http://localhost:5173/?map. The harbour from straight above, north up, at the scale of the map. Compare it with the map: the Tsim Sha Tsui peninsula points south from the top, West Kowloon is the shelf on its left, Hung Hom curves up to the right, and the Island shore runs west to east and rises towards North Point.
+3. In the default view: the dense Kowloon peninsula with the tree, the clock tower, the Cultural Centre and K11 in the lower third; the harbour; the Island skyline with Central Plaza, Bank of China, the Wheel and Two IFC (the tallest); ICC straight below Two IFC; the Peak behind.
+4. Console: `harbour.framing()` shows `bothShoresInFrame` true. `harbour.landmarks()` shows every offset within 20 pixels. `harbour.proportions()` prints PASS for every row.
+5. Scroll over the scene. It zooms at once and stops at both ends. Orbit down as far as it goes: the camera stops above the water.

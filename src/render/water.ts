@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CAMERA, COLORS, HAZE, WORLD } from "./config";
-import { ISLAND_SHORE, KOWLOON_SHORE } from "./shore";
+import { ISLAND_SHORE, KOWLOON_SHORE, shoreSamples } from "./shore";
 import type { FarShoreLight } from "./skyline";
 import type { WindowLight } from "./facade";
 import type { LampRecord } from "./promenade";
@@ -18,8 +18,10 @@ const ROWS_ACROSS = 14;
  */
 export function buildWaterGeometry(): THREE.BufferGeometry {
   const rng = new Rng(77);
-  const cols = Math.ceil((WORLD.halfWidth * 2) / CELL_X);
-  const x = (i: number): number => -WORLD.halfWidth + i * CELL_X;
+  // One column every few units, plus one at every corner of either shore, so the water meets the traced polygons exactly.
+  const columns = shoreSamples([ISLAND_SHORE, KOWLOON_SHORE], CELL_X);
+  const cols = columns.length - 1;
+  const x = (i: number): number => columns[i]!;
 
   const grid: THREE.Vector3[][] = [];
   const along: number[][] = [];
@@ -230,9 +232,9 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
 function addHaze(batch: VertexBatch, z: number): void {
   const columnWidth = 60;
   const bands = [-16, 2, 20, 40, 62, 90];
-  const levels = [0.2, 0.14, 0.08, 0.035, 0.01, 0];
+  const levels = [0.11, 0.08, 0.045, 0.02, 0.006, 0];
   // Stronger over the middle of the city, fading towards both ends. Evaluated at each vertex, so it is smooth.
-  const across = (x: number): number => 0.45 + 0.55 * Math.exp(-Math.pow(x / 240, 2));
+  const across = (x: number): number => Math.max(0, 1 - Math.pow(Math.abs(x) / HAZE.halfWidth, 2)) * (0.5 + 0.5 * Math.exp(-Math.pow(x / 240, 2)));
   for (let x = -HAZE.halfWidth; x < HAZE.halfWidth; x += columnWidth) {
     const fl = across(x);
     const fr = across(x + columnWidth);

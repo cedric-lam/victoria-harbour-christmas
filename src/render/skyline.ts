@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { COLORS, OUTLINE_COLORS, PLACEMENT, SIZES, WORLD } from "./config";
+import { COLORS, SIZES, WORLD } from "./config";
 import {
+  addFaceGlow,
   addFacadeWindows,
   boxFaces,
   randomStyle,
@@ -10,8 +11,20 @@ import {
 } from "./facade";
 import { gableGeometry, placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
-import { bankOfChina, centralPlaza, observationWheel, oneIfc, twoIfc } from "./landmarks";
-import { lightOutline } from "./outline";
+import {
+  bankOfChina,
+  centralPlaza,
+  culturalCentre,
+  harbourCity,
+  icc,
+  k11Musea,
+  observationWheel,
+  oneIfc,
+  peninsulaHotel,
+  twoIfc,
+} from "./landmarks";
+import { LANDMARK_PX, toWorld } from "./map";
+import { litRect } from "./outline";
 import type { Rng } from "./rng";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES, shoreSamples, type Shoreline } from "./shore";
 
@@ -101,12 +114,9 @@ const ROWS: readonly Row[] = [
   },
 ];
 
-/** Rows from this index back use coarser windows. */
-const COARSE_FROM_ROW = 3;
-
 function heightFor(kind: BuildingKind, x: number, rng: Rng): number {
   // Buildings are taller towards the middle of the skyline and fall away towards both ends.
-  const envelope = Math.exp(-Math.pow((x - 20) / 160, 2));
+  const envelope = Math.exp(-Math.pow((x - 30) / 170, 2));
   const scale = 0.55 + 0.45 * envelope;
   switch (kind) {
     case "low":
@@ -287,48 +297,88 @@ function addGeneric(
       break;
     default:
       top = slab(b, x, z, w, d, h, kind === "tower" || kind === "high");
+      accents(b, w, d, h);
   }
-  b.records.push({ kind: classify(h), name: `${style} ${kind}`, x: b.originX, z: b.originZ, halfWidth: w / 2, height: top });
+  b.records.push({ kind: classify(h), side: b.side, name: `${style} ${kind}`, x: b.originX, z: b.originZ, halfWidth: w / 2, height: top });
   return style;
 }
 
-// --- The Island skyline --------------------------------------------------------------------
+// --- Landmarks and the two skylines ----------------------------------------------------------
 
-/**
- * Where the landmarks stand along the Island shore, from Tsim Sha Tsui looking south: east (Wan Chai) is on
- * the left of the view and west (Central) on the right. So, left to right: Central Plaza, Bank of China,
- * the Observation Wheel on the Central waterfront, Two IFC and One IFC. `reserve` is half the width of ground
- * each one needs, so ordinary buildings keep clear.
- */
-const LANDMARK_INLAND = 28;
-const LANDMARK_ROW = 2;
-const LANDMARKS: readonly {
-  readonly x: number;
-  readonly reserve: number;
+interface LandmarkSpec {
+  readonly px: readonly [number, number];
+  /** Half the size of the plot it needs, so ordinary buildings keep clear. */
+  readonly radius: number;
+  readonly side: "island" | "kowloon";
   readonly build: (b: Builder, x: number, z: number) => BuildingRecord;
-}[] = [
-  { x: -66, reserve: 10, build: centralPlaza },
-  { x: -28, reserve: 10, build: bankOfChina },
-  { x: 50, reserve: 13, build: twoIfc },
-  { x: 80, reserve: 8, build: oneIfc },
-];
-
-/** Stands the building at the shore position `x`, `inland` back from the water, facing the harbour. */
-function placeOnShore(b: Builder, x: number, inland: number, shore: Shoreline = ISLAND_SHORE): void {
-  const p = shore.pointInland(x, inland);
-  const m = placementAt(p.x, p.z, shore.headingAt(x));
-  b.body.placement = m;
-  b.glow.placement = m;
-  b.originX = p.x;
-  b.originZ = p.z;
 }
 
-/** Some tall plain blocks get a coloured outline, as at Christmas. It is mirrored in the water. */
+/**
+ * Where the landmarks stand, from their positions on the map. From Tsim Sha Tsui looking south, west is on the
+ * right of the view: Central Plaza (Wan Chai) on the left, then Bank of China, the Observation Wheel and
+ * Two IFC (Central) on the right, with ICC in West Kowloon straight across the water from Two IFC. The Kowloon
+ * landmarks stand on the peninsula.
+ */
+const LANDMARKS: readonly LandmarkSpec[] = [
+  { px: LANDMARK_PX.centralPlaza, radius: 9, side: "island", build: centralPlaza },
+  { px: LANDMARK_PX.bankOfChina, radius: 9, side: "island", build: bankOfChina },
+  { px: LANDMARK_PX.twoIfc, radius: 10, side: "island", build: twoIfc },
+  { px: LANDMARK_PX.oneIfc, radius: 7, side: "island", build: oneIfc },
+  { px: LANDMARK_PX.icc, radius: 10, side: "kowloon", build: icc },
+  { px: LANDMARK_PX.harbourCity, radius: 16, side: "kowloon", build: harbourCity },
+  { px: LANDMARK_PX.culturalCentre, radius: 9, side: "kowloon", build: culturalCentre },
+  { px: LANDMARK_PX.k11Musea, radius: 8, side: "kowloon", build: k11Musea },
+  { px: LANDMARK_PX.peninsulaHotel, radius: 14, side: "kowloon", build: peninsulaHotel },
+];
+
+/** Stands the next building at (x, z), turned by `heading`, and records where it is. */
+function placeAt(b: Builder, x: number, z: number, heading: number): void {
+  const m = placementAt(x, z, heading);
+  b.body.placement = m;
+  b.glow.placement = m;
+  b.originX = x;
+  b.originZ = z;
+}
+
+/** Stands a building on a shore, `inland` back from the water. Island buildings face the water, Kowloon buildings face the camera. */
+function placeOnShore(b: Builder, shore: Shoreline, x: number, inland: number): void {
+  const p = shore.pointInland(x, inland);
+  const heading = shore.smoothHeadingAt(x) + (b.side === "kowloon" ? Math.PI : 0);
+  placeAt(b, p.x, p.z, heading);
+}
+
+/** True when the plan position is inside the plot of any landmark (plus half the size of the building). */
+function insideLandmark(x: number, z: number, size: number): boolean {
+  return LANDMARK_WORLD.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + size * 0.55);
+}
+const LANDMARK_WORLD = LANDMARKS.map((l) => ({ ...toWorld(l.px[0], l.px[1]), radius: l.radius, side: l.side }));
+/** Open ground round the clock tower and the tree: no buildings, so the foreground reads. */
+const PLAZA_CLEAR = [
+  { x: PLACES.tree.x, z: PLACES.tree.z, radius: 15 },
+  { x: PLACES.clockTower.x, z: PLACES.clockTower.z, radius: 12 },
+];
+function insidePlaza(x: number, z: number, size: number): boolean {
+  return PLAZA_CLEAR.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + size * 0.5);
+}
+
+/**
+ * Ordinary tall slabs are lit like office towers: a warm or cool curtain wall under the window grid. Now and
+ * then one gets a lit roof edge in gold or white, as at Christmas.
+ */
 function accents(b: Builder, w: number, d: number, h: number): void {
-  if (h < 17 || !b.rng.chance(0.16)) return;
-  const color = b.rng.weighted(OUTLINE_COLORS);
-  lightOutline(b.glow, 0, 0, 0.8, h + 0.4, w / 2, d / 2, color, b.rng.chance(0.5) ? [0.5] : [], 0.3);
-  b.mirror({ x: 0, y: h * 0.7, z: d / 2, width: 0.9, color, strength: 0.9, always: true });
+  if (h < 14) return;
+  if (b.rng.chance(0.4)) {
+    const color = b.rng.weighted([
+      { value: 0xffe0a0, weight: 6 },
+      { value: 0xfff2d0, weight: 3 },
+      { value: 0xc8d8ff, weight: 3 },
+    ]);
+    const bottom = b.rng.range(0.2, 0.3);
+    for (const face of boxFaces(0, 0, 0.8, h - 0.3, w / 2, d / 2)) addFaceGlow(b.glow, face, color, bottom, bottom * 0.5);
+  }
+  if (h >= 20 && b.rng.chance(0.1)) {
+    litRect(b.glow, 0, 0, h + 0.5, w / 2 + 0.1, d / 2 + 0.1, b.rng.chance(0.6) ? 0xf2c46a : 0xfff0d0, 0.4, 0.95);
+  }
 }
 
 export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
@@ -340,6 +390,7 @@ export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
     rng,
     records: [],
     windowLights,
+    side: "island",
     originX: 0,
     originZ: 0,
     pitchScale: 1,
@@ -350,80 +401,132 @@ export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
     },
   };
 
-  for (const landmark of LANDMARKS) {
-    placeOnShore(b, landmark.x, LANDMARK_INLAND);
-    const record = landmark.build(b, 0, 0);
-    b.records.push({ ...record, x: b.originX, z: b.originZ });
+  // The landmarks, each at its place on the map.
+  for (const spec of LANDMARKS) {
+    const w = toWorld(spec.px[0], spec.px[1]);
+    b.side = spec.side;
+    const shore = spec.side === "island" ? ISLAND_SHORE : KOWLOON_SHORE;
+    placeAt(b, w.x, w.z, shore.headingAt(w.x) + (spec.side === "kowloon" ? Math.PI : 0));
+    const record = spec.build(b, 0, 0);
+    b.records.push({ ...record, x: b.originX, z: b.originZ, side: spec.side });
   }
-  placeOnShore(b, PLACEMENT.wheel.x, PLACEMENT.wheel.inland);
+  // The Observation Wheel stands on the Central waterfront, facing the harbour.
+  b.side = "island";
+  placeAt(b, PLACES.wheel.x, PLACES.wheel.z, PLACES.wheel.heading);
   const wheel = observationWheel(b);
-  b.records.push({ ...wheel, x: b.originX, z: b.originZ });
+  b.records.push({ ...wheel, x: b.originX, z: b.originZ, side: "island" });
 
-  ROWS.forEach((row, index) => {
-    b.pitchScale = index >= COARSE_FROM_ROW ? 1.75 : 1;
-    // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
-    let x = -row.reach;
-    while (x < row.reach) {
-      const w = rng.range(row.width[0], row.width[1]);
-      const d = rng.range(row.depth[0], row.depth[1]);
-      const cx = ISLAND_SHORE.advance(x, w / 2);
-      x = ISLAND_SHORE.advance(x, w + rng.range(row.gap[0], row.gap[1]));
-
-      // Landmarks stand in their own row, so that row must leave their footprint free.
-      if (index === LANDMARK_ROW && LANDMARKS.some((l) => Math.abs(cx - l.x) < l.reserve + w / 2)) continue;
-      // The Observation Wheel stands in front of the front row.
-      if (index === 0 && Math.abs(cx - PLACEMENT.wheel.x) < 12 + w / 2) continue;
-
-      let kind = rng.weighted(row.mix);
-      // The rows in front of the landmarks stay low near them, so the landmarks stay visible.
-      if (index < LANDMARK_ROW && LANDMARKS.some((l) => Math.abs(cx - l.x) < 15)) kind = "low";
-      // Far from the middle there are fewer towers.
-      if (Math.abs(cx - 20) > 210 && kind === "tower") kind = "high";
-      if (Math.abs(cx - 20) > 280 && kind === "high") kind = "mid";
-      const h = heightFor(kind, cx, rng);
-      placeOnShore(b, cx, row.inland + rng.range(-0.8, 0.8));
-      const style = addGeneric(b, 0, 0, w, d, kind, h);
-      // Only plain blocks take outlines: the outline follows the whole footprint, which suits a box and nothing else.
-      if (style === "slab") accents(b, w, d, h);
-    }
-  });
-
-  buildKowloonFront(b);
+  buildIslandRows(b);
+  buildKowloonRows(b);
 
   body.placement = null;
   glow.placement = null;
   return { body, records: b.records, windowLights };
 }
 
+/** Rows from this index back use coarser windows. */
+const ISLAND_COARSE_FROM = 3;
+
+/** Five rows along the Island shore, packed close, taller towards the back so the mass climbs towards the hills. */
+function buildIslandRows(b: Builder): void {
+  b.side = "island";
+  ROWS.forEach((row, index) => {
+    b.pitchScale = index >= ISLAND_COARSE_FROM ? 1.5 : 1;
+    // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
+    let x = -row.reach;
+    while (x < row.reach) {
+      const w = b.rng.range(row.width[0], row.width[1]);
+      const d = b.rng.range(row.depth[0], row.depth[1]);
+      const cx = ISLAND_SHORE.advance(x, w / 2);
+      x = ISLAND_SHORE.advance(x, w + b.rng.range(row.gap[0], row.gap[1]));
+      if (Math.abs(ISLAND_SHORE.slopeAt(cx)) > 2.2) continue;
+
+      const inland = row.inland + b.rng.range(-0.8, 0.8);
+      const p = ISLAND_SHORE.pointInland(cx, inland);
+      if (insideLandmark(p.x, p.z, Math.max(w, d))) continue;
+      // The Observation Wheel stands in front of the front row.
+      if (index === 0 && Math.hypot(p.x - PLACES.wheel.x, p.z - PLACES.wheel.z) < 14 + w / 2) continue;
+
+      let kind = b.rng.weighted(row.mix);
+      // In front of a landmark, buildings stay low so the landmark is seen.
+      const front = LANDMARK_WORLD.some(
+        (l) => l.side === "island" && Math.hypot(p.x - l.x, p.z - l.z) < 24 && p.z > l.z,
+      );
+      if (front) kind = "low";
+      // Far from the middle there are fewer towers.
+      if (Math.abs(cx - 10) > 210 && kind === "tower") kind = "high";
+      if (Math.abs(cx - 10) > 280 && kind === "high") kind = "mid";
+      const h = heightFor(kind, cx, b.rng);
+      placeOnShore(b, ISLAND_SHORE, cx, inland);
+      addGeneric(b, 0, 0, w, d, kind, h);
+    }
+  });
+}
+
+/** Tallest allowed height on each Kowloon row. The front row (nearest the water) is tallest, so the camera sees every row. */
+const KOWLOON_ROWS: readonly { readonly inland: number; readonly maxHeight: number }[] = [
+  { inland: 16, maxHeight: SIZES.kowloonTallestMax },
+  { inland: 26, maxHeight: 36 },
+  { inland: 36, maxHeight: 28 },
+  { inland: 46, maxHeight: 22 },
+  { inland: 56, maxHeight: 22 },
+  { inland: 66, maxHeight: 20 },
+];
+
 /**
- * Low and mid-rise buildings along both flanks of the Kowloon peninsula, behind the promenade. The tip is left
- * open for the plaza, the clock tower and the tree. They are not mirrored in the water (the camera is on their
- * side, so their reflections fall on land) and they are not counted in the Island's proportions.
+ * Four rows along the Kowloon shore behind the promenade, dense and lit like the Island. The camera sees them
+ * from the land side, so they are turned to show their windows to it, and they step down as they come inland.
  */
-function buildKowloonFront(b: Builder): void {
-  const lights = b.windowLights.length;
-  const records = b.records.length;
-  b.pitchScale = 1.75;
-  for (const inland of [38]) {
-    let x = -300;
-    while (x < 300) {
-      const w = b.rng.range(6, 10);
-      const d = b.rng.range(6, 8.5);
+function buildKowloonRows(b: Builder): void {
+  b.side = "kowloon";
+  b.pitchScale = 1.2;
+  const tip = toWorld(LANDMARK_PX.tree[0], LANDMARK_PX.tree[1]);
+  for (const row of KOWLOON_ROWS) {
+    // From the far west reclamation to Hung Hom and the Kai Tak runway.
+    let x = -190;
+    while (x < 140) {
+      const w = b.rng.range(6, 10.5);
+      const d = b.rng.range(6, 9);
       const cx = KOWLOON_SHORE.advance(x, w / 2);
-      x = KOWLOON_SHORE.advance(x, w + b.rng.range(0.4, 1.6));
-      if (Math.abs(cx - PLACES.tree.x + 12) < 72) continue;
-      const kind = b.rng.weighted([
-        { value: "low" as const, weight: 40 },
-        { value: "mid" as const, weight: 46 },
-        { value: "high" as const, weight: 14 },
-      ]);
-      const h = kind === "high" ? b.rng.range(17, 24) : heightFor(kind, 0, b.rng);
-      placeOnShore(b, cx, inland + b.rng.range(-0.8, 0.8), KOWLOON_SHORE);
+      x = KOWLOON_SHORE.advance(x, w + b.rng.range(0.3, 1.5));
+      if (Math.abs(KOWLOON_SHORE.slopeAt(cx)) > 2.2) continue;
+
+      const inland = row.inland + b.rng.range(-0.8, 0.8);
+      const p = KOWLOON_SHORE.pointInland(cx, inland);
+      if (insideLandmark(p.x, p.z, Math.max(w, d)) || insidePlaza(p.x, p.z, Math.max(w, d))) continue;
+
+      // The peninsula tip is low-rise, so the clock tower and the tree stay in view. West Kowloon (the open
+      // cultural district) is low as well. Tower blocks stand on Hung Hom and along the west coast.
+      const nearTip = Math.hypot(p.x - tip.x, p.z - tip.z) < 38;
+      const westKowloon = p.x > 62;
+      let cap = row.maxHeight;
+      if (nearTip) cap = Math.min(cap, 17);
+      if (westKowloon) cap = Math.min(cap, 12);
+      // Buildings in front of a Kowloon landmark (nearer the camera) stay low, so the landmark shows.
+      const hide = LANDMARK_WORLD.some(
+        (l) => l.side === "kowloon" && Math.hypot(p.x - l.x, p.z - l.z) < 26 && p.z > l.z,
+      );
+      if (hide) cap = Math.min(cap, 9);
+
+      const kind: BuildingKind = cap >= 30 ? b.rng.weighted([{ value: "high", weight: 2 }, { value: "tower", weight: 3 }, { value: "mid", weight: 2 }]) : cap >= 16 ? b.rng.weighted([{ value: "mid", weight: 4 }, { value: "high", weight: 3 }]) : "low";
+      const h = Math.min(cap, heightForKowloon(kind, b.rng));
+      placeOnShore(b, KOWLOON_SHORE, cx, inland);
       addGeneric(b, 0, 0, w, d, kind, h);
     }
   }
-  b.windowLights.length = lights;
-  b.records.length = records;
+}
+
+function heightForKowloon(kind: BuildingKind, rng: Rng): number {
+  switch (kind) {
+    case "low":
+      return rng.range(SIZES.lowRise.min, SIZES.lowRise.max + 2);
+    case "mid":
+      return rng.range(SIZES.midRise.min, SIZES.midRise.max + 2);
+    case "high":
+      return rng.range(SIZES.midRise.max + 1, SIZES.skylineTowerMin + 6);
+    default:
+      return rng.range(SIZES.skylineTowerMin + 4, SIZES.kowloonTallestMax);
+  }
 }
 
 // --- The far shore itself ------------------------------------------------------------------
@@ -437,12 +540,12 @@ export interface FarShoreLight {
 
 /**
  * Ground behind the skyline, the quay wall and kerb at the water's edge, and a string of waterfront lamps.
- * All of it follows the Island shore curve.
+ * All of it follows the traced Island shore, corner by corner.
  */
 export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lights: FarShoreLight[] } {
   const ground = new Shape();
   const up = new THREE.Vector3(0, 1, 0);
-  const xs = shoreSamples();
+  const xs = shoreSamples([ISLAND_SHORE]);
   const edge = (inland: number, y: number): THREE.Vector3[] =>
     xs.map((x) => {
       const p = ISLAND_SHORE.pointInland(x, inland);

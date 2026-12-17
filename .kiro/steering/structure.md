@@ -13,7 +13,8 @@ src/
     building-kit.ts  Shared types for building code: Builder, BuildingRecord, BuildingKind
     outline.ts       Lit lines and rings that face the camera (X-braces, crowns, coloured outlines)
     landmarks.ts     Two IFC, One IFC, Bank of China Tower, Central Plaza, the Observation Wheel
-    shore.ts         The two shoreline curves, with normals and headings, and where the props stand (PLACES)
+    map.ts           The traced coastline in map pixels, the map calibration (pixels to longitude and latitude), landmark pixels and real coordinates
+    shore.ts         A Shoreline from a traced polyline (z(x), mitred offsets, headings), the two shores, where the props stand (PLACES)
     skyline.ts       Ordinary buildings in five rows along the Island curve, landmark placement, Kowloon low-rise, the far shore ground and its lamps
     hills.ts         Two faceted hill layers with exact height lookup, strings of lights placed on the surface
     promenade.ts     Near shore: ground, quay wall, kerb, railing, lamp posts, clock tower
@@ -35,7 +36,7 @@ src/
 ## Hard rules
 
 1. **Heights are measured, not assumed.** `proportions.ts` reads heights from geometry that was actually built (`Shape.bounds`, `Box3`). When a size changes, run `harbour.proportions()` and fix any failure before reporting.
-2. **Shores are curves, and both stay in the frame.** Never place anything with a hard-coded shore z. Ask `ISLAND_SHORE` / `KOWLOON_SHORE` in `shore.ts`. After any change to the layout or the camera, run `harbour.framing()` (`bothShoresInFrame` must be true) and `harbour.shores()` (the harbour must stay narrowest in the middle, ends at least 2x wider). Do not enlarge the tree to make it more visible.
+2. **The coast is traced, not invented, and both shores stay in the frame.** Change the coast only by editing the traced corners in `map.ts`. Never place anything with a hard-coded shore z: ask `ISLAND_SHORE` / `KOWLOON_SHORE`. After any change run `harbour.framing()` (`bothShoresInFrame` true), `harbour.landmarks()` (offsets of 20 pixels or less) and compare `?map` with the map. Landmarks keep their footprints clear of each other and of the tree's plaza.
 3. **The tree stays small.** At most the median mid-rise, 40% of the shortest skyline tower, 20% of the tallest building, and at least 1.8x a lamp post. The numbers are in `PROPORTION_RULES`. The tree height is `SIZES.treeHeight`.
 4. **World layout.** x runs along the harbour, z across it with the camera on +z, y is up, the ground is y = 0 and the water is `WORLD.waterY`. Place things with the constants in `config.ts`.
 5. **Named parts.** `HarbourScene.parts` exposes the ferry (`root` carries position, `hull` carries heading), the tree (`group`, `lights`, `star`) and every other mesh. Later sessions change the scene through these, they do not rebuild it.

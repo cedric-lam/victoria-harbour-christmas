@@ -63,9 +63,11 @@ export class HarbourScene {
       specular: 0x2a3f6a,
       shininess: 40,
     });
+    // The tree is self-lit green, so its shape reads against the dark plaza: the scene lights alone would leave it black.
+    const treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x14602a });
     const treeLightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const starMaterial = new THREE.MeshBasicMaterial({ color: COLORS.treeStar });
-    this.disposables.push(lit, floodlit, glowMaterial, additive, water, treeLightMaterial, starMaterial);
+    this.disposables.push(lit, floodlit, treeMaterial, glowMaterial, additive, water, treeLightMaterial, starMaterial);
 
     // --- Lighting: a dim night. Cool moonlight from behind the skyline, a hint of fill from the camera side. ---
     const hemi = new THREE.HemisphereLight(LIGHTS.hemiSky, LIGHTS.hemiGround, LIGHTS.hemiIntensity);
@@ -84,7 +86,7 @@ export class HarbourScene {
     const hills = buildHills(glow);
     const promenade: Promenade = buildPromenade(glow);
 
-    const tree = buildChristmasTree(lit, treeLightMaterial, starMaterial);
+    const tree = buildChristmasTree(treeMaterial, treeLightMaterial, starMaterial);
     const ferry = buildFerry(lit, glowMaterial, additive);
 
     const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];

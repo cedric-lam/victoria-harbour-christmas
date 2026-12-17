@@ -8,6 +8,8 @@ export type BuildingKind = "low" | "mid" | "high" | "tower" | "landmark" | "attr
 /** What the proportion check needs to know about each building. Heights are measured from the geometry. */
 export interface BuildingRecord {
   readonly kind: BuildingKind;
+  /** Which shore it stands on. */
+  readonly side?: "island" | "kowloon";
   readonly name: string;
   readonly x: number;
   readonly z: number;
@@ -28,6 +30,8 @@ export interface Builder {
   readonly windowLights: WindowLight[];
   /** Adds a light to be mirrored in the water. Give it in the building's own coordinates: it is placed with the building. */
   mirror(light: WindowLight): void;
+  /** Which shore the building being drawn is on. */
+  side: "island" | "kowloon";
   /** Where the building being drawn stands in the world. Records use these, since the drawing itself is at the origin. */
   originX: number;
   originZ: number;
