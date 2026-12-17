@@ -155,6 +155,7 @@ export class HarbourScene {
       lampHeight: promenade.lamps[0]?.height ?? SIZES.lampHeight,
       ferryHeight: ferry.height,
       hillPeakHeight: hills.peakHeight,
+      summit: hills.summit,
       buildings: skyline.records,
     };
   }

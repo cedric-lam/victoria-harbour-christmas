@@ -12,11 +12,11 @@ dev-tools.ts (dev server only) --> proportions.ts, rig, stats
 
 ## World
 
-x along the harbour, z across (camera on +z), y up. Ground is y = 0, water is y = -1. Far shore waterline z = -185, near shore waterline z = 40, so the harbour is 225 units across. Everything is placed with constants in `src/render/config.ts`.
+x along the harbour, z across (camera on +z), y up. Ground is y = 0, water is y = -1. Far shore waterline z = -90, near shore waterline z = 34, so the harbour is 124 units across. Everything is placed with constants in `src/render/config.ts`.
 
 ## Camera and frame
 
-Orthographic, azimuth 12 degrees, elevation 24 degrees. Tower-defence uses 35.264, but a view that high shortens the water: on screen the harbour's height is its width times cos(azimuth) times sin(elevation), so a lower camera and a wider harbour are what make the water dominate. The orbit centre is mid-harbour at (0, 0, -70). `CAMERA.frameShift` moves the frustum up so the skyline and hills fit while the orbit centre stays on the water. On a narrow window the view height grows so at least `minViewWidth` units stay visible.
+Orthographic, azimuth 10 degrees, elevation 42 degrees: a high oblique aerial view. On an orthographic camera the water's height on screen is its width times cos(azimuth) times sin(elevation), and the Island adds its own depth (five rows and the hills). Fitting both shores, the Island rows, the Peak and the promenade in one frame is what sets the harbour width, and the water ends up at about 42% of the frame height. The orbit centre is mid-harbour at (0, 0, -28). `CAMERA.frameShift` moves the frustum up so the skyline and hills fit while the orbit centre stays on the water. On a narrow window the view height grows so at least `minViewWidth` units stay visible.
 
 With an orthographic camera there is no perspective, so a height in world units is a height on screen. The tree being 8 units next to a 50-unit tower looks like exactly that ratio from any distance.
 
@@ -41,9 +41,13 @@ Materials: lit (Lambert, vertex colours), floodlit (Lambert with a warm emissive
 
 ## Skyline
 
-Three rows of ordinary buildings (z about -196, -211, -228), taller towards the landmarks. Styles: slab, setback, podium with tower, gabled. About one in five tall slab buildings gets a coloured light outline (`outline.ts`).
+Five rows of ordinary buildings (z -100, -109, -118, -127, -136), packed close and taller towards the back. Rows 3 and 4 use coarser windows (fog hides the detail there), which keeps the scene near 38,000 triangles. The row in front of the landmarks stays low near them. Styles: slab, setback, podium with tower, gabled. About one in five tall slab buildings gets a coloured light outline (`outline.ts`).
 
-Landmarks (`landmarks.ts`) stand in the middle row, which keeps ordinary buildings out of their footprint. Left to right: One IFC (x = -78), Two IFC (-56), the Observation Wheel (x = -46, in front of the front row), Bank of China (8), Central Plaza (40). Two IFC is `SIZES.twoIfcHeight` = 66 and is the tallest. Bank of China is 60 and Central Plaza is 59, close to the real ratio to Two IFC. Detail is carried by lit lines (`litEdge`, turned to face the camera): X-braces, gold crown outlines, the coloured Central Plaza roof, the Wheel's rim and spokes. Windows are built by `facade.ts` on each face from four corners, so tapered faces work. Only lit windows exist. Aviation lights are red diamonds on tall towers.
+Landmarks (`landmarks.ts`) stand in the middle row, which keeps ordinary buildings out of their footprint. Left to right: One IFC (x = -84), Two IFC (-54), the Observation Wheel (x = -40, in front of the front row), Bank of China (-2), Central Plaza (28). Two IFC is `SIZES.twoIfcHeight` = 86. Nothing else is taller than `SIZES.nextTallestMax` = 54 (Bank of China and Central Plaza are 52), so Two IFC stands 1.7 times above the next tallest. This is deliberately wider than the real ratio, as the reference photo shows it. Detail is carried by lit lines (`litEdge`, turned to face the camera): X-braces, gold crown outlines, the coloured Central Plaza roof, the Wheel's rim and spokes. Windows are built by `facade.ts` on each face from four corners, so tapered faces work. Only lit windows exist. Aviation lights are red diamonds on tall towers.
+
+## Haze and glints
+
+The haze is a wall of additive quads at z = -205, just behind the hills, teal with a faint warm glow low down. It is part of the water-light mesh, so it costs no draw call, and it is in the world, so it follows the hills when the camera orbits. Neon caps and outlined towers add glints that are always mirrored in the water, in the colour of the light (pink, green, gold, blue). The tree has a soft halo placed behind it along the line of sight.
 
 ## Water light
 

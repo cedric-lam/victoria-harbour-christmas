@@ -34,7 +34,7 @@ src/
 ## Hard rules
 
 1. **Heights are measured, not assumed.** `proportions.ts` reads heights from geometry that was actually built (`Shape.bounds`, `Box3`). When a size changes, run `harbour.proportions()` and fix any failure before reporting.
-2. **The harbour stays wide.** Do not move the shores closer or raise the camera without checking `harbour.framing()`: the water must stay at least 45% of the frame height. Do not enlarge the tree.
+2. **Both shores stay in the frame.** After any change to the layout or the camera, run `harbour.framing()`: `bothShoresInFrame` must be true and the water at least 40% of the frame height. Do not enlarge the tree to make it more visible.
 3. **The tree stays small.** At most the median mid-rise, 40% of the shortest skyline tower, 20% of the tallest building, and at least 1.8x a lamp post. The numbers are in `PROPORTION_RULES`. The tree height is `SIZES.treeHeight`.
 4. **World layout.** x runs along the harbour, z across it with the camera on +z, y is up, the ground is y = 0 and the water is `WORLD.waterY`. Place things with the constants in `config.ts`.
 5. **Named parts.** `HarbourScene.parts` exposes the ferry (`root` carries position, `hull` carries heading), the tree (`group`, `lights`, `star`) and every other mesh. Later sessions change the scene through these, they do not rebuild it.

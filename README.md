@@ -2,7 +2,7 @@
 
 A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It is made with TypeScript, Three.js and Vite, and uses no image, model or font files.
 
-Session 1 is the static scene: a wide Victoria Harbour seen from Tsim Sha Tsui. Across the water is the Hong Kong Island skyline with Two IFC, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. On the near shore are the cream clock tower, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is deep blue-green and the interface is dim on purpose.
+Session 1 is the static scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. On the near shore are the cream clock tower, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is deep blue-green and the interface is dim on purpose.
 
 ## Run it
 
@@ -29,7 +29,7 @@ With the dev server running, open the browser console and run:
 
 ```
 harbour.proportions()   // tree vs buildings, with the measured heights
-harbour.framing()      // water share of the frame, tree vs tallest tower on screen
+harbour.framing()      // both shores in frame? water share, tree and Two IFC on screen
 harbour.stats()         // draw calls and triangles
 ```
 

@@ -11,9 +11,9 @@ export const WORLD = {
   /** The water surface. The quays stand one unit above it. */
   waterY: -1,
   /** Waterline of the near shore (the Tsim Sha Tsui promenade). */
-  nearShoreZ: 40,
-  /** Waterline of the far shore (the Hong Kong Island side). The harbour is 225 units across. */
-  farShoreZ: -185,
+  nearShoreZ: 34,
+  /** Waterline of the far shore (the Hong Kong Island side). The harbour is 124 units across. */
+  farShoreZ: -90,
   /** How far the scenery runs left and right. Fog hides the ends. */
   halfWidth: 360,
 } as const;
@@ -30,7 +30,9 @@ export const SIZES = {
   skylineTowerMin: 22,
   clockTowerHeight: 16.5,
   /** Two IFC is the tallest building on the Island side. The other landmarks are scaled from it. */
-  twoIfcHeight: 66,
+  twoIfcHeight: 86,
+  /** No other building may be taller than this, so Two IFC stays the clear tallest. */
+  nextTallestMax: 54,
   lampHeight: 3.8,
   ferryLength: 14,
 } as const;
@@ -45,35 +47,39 @@ export const PROPORTION_RULES = {
   treeVsTallestBuilding: 0.2,
   /** The tree is at least this many times a lamp post, so it still reads as a tree. */
   treeVsLampMin: 1.8,
+  /** Two IFC is at least this many times the height of the next tallest building. */
+  tallestVsNext: 1.5,
 } as const;
 
 /** Where the two main props stand, and the ferry. The ferry heading is in radians around the y axis. */
 export const PLACEMENT = {
-  tree: { x: 26, z: 46 },
-  clockTower: { x: -34, z: 52 },
-  /** Mid-harbour, small in the middle distance. */
-  ferry: { x: -30, z: -72, heading: -0.07 },
+  tree: { x: 24, z: 43 },
+  clockTower: { x: -36, z: 47 },
+  /** Mid-harbour. */
+  ferry: { x: -34, z: -30, heading: -0.07 },
   /** The Observation Wheel stands on the Central waterfront, in front of the buildings. */
-  wheel: { x: -46, z: -193 },
+  wheel: { x: -40, z: -93 },
+  /** Victoria Peak: the highest point of the far hills. Set here so the lights on top sit on it. */
+  peakX: -18,
 } as const;
 
 export const CAMERA = {
   /** Horizontal angle of the camera around the scene. 0 looks straight across the harbour. */
-  azimuthDeg: 12,
-  /** Angle above the water. Low, like standing on the Tsim Sha Tsui promenade, so the harbour dominates. */
-  elevationDeg: 24,
+  azimuthDeg: 10,
+  /** A high oblique aerial view: high enough to see both shores and down into the harbour. */
+  elevationDeg: 42,
   /** How far the camera sits from its target. With an orthographic camera this only has to clear the scene. */
   distance: 520,
   near: 1,
   far: 1700,
   /** World units visible from top to bottom at zoom 1. */
-  viewHeight: 190,
+  viewHeight: 196,
   /** Moves the frame up from the orbit centre, so the orbit centre can sit mid-harbour while the skyline fits. */
-  frameShift: 39,
+  frameShift: 43,
   /** On a narrow window the view widens so at least this much of the harbour is visible. */
   minViewWidth: 260,
   /** Where the camera looks at start: the middle of the harbour. */
-  target: [0, 0, -70] as const,
+  target: [0, 0, -28] as const,
   zoomMin: 0.7,
   zoomMax: 4,
   /** Lowest and highest elevation the user can orbit to. The camera never goes near the water plane. */
@@ -136,11 +142,11 @@ export const COLORS = {
 
 /** Window colours, as a weighted list. Kept warm and a bit dim so the skyline glows rather than glares. */
 export const WINDOW_COLORS = [
-  { value: 0xf2c46a, weight: 52 },
-  { value: 0xe8964a, weight: 18 },
-  { value: 0xa8e0d0, weight: 20 },
-  { value: 0xd9efe6, weight: 6 },
-  { value: 0x6fd0c8, weight: 4 },
+  { value: 0xf2c46a, weight: 36 },
+  { value: 0xee9548, weight: 34 },
+  { value: 0xa8e0d0, weight: 17 },
+  { value: 0xd9efe6, weight: 7 },
+  { value: 0x6fd0c8, weight: 6 },
 ] as const;
 
 export const LIGHTS = {
@@ -156,8 +162,8 @@ export const LIGHTS = {
   fillIntensity: 0.9,
   fillPosition: [110, 70, 140] as const,
   /** Fog starts this far behind the camera's orbit centre and is complete at `fogFar`. */
-  fogNear: 560,
-  fogFar: 1150,
+  fogNear: 500,
+  fogFar: 1000,
 };
 
 /** Warm lights on the hills and the far waterfront. A few are red or green for the season. */
@@ -171,8 +177,20 @@ export const FESTIVE_LIGHT_COLORS = [
 
 /** How many lights wind round the Christmas tree. */
 export const COUNTS = {
-  treeLights: 46,
+  treeLights: 64,
 };
+
+/** Neon accents on tower tops and outlines: small and few. The base palette stays dark blue-green. */
+export const NEON_COLORS = [0xe0409c, 0xff6fb5, 0x3aa8ff] as const;
+
+/** The haze that glows above the skyline and the hills. Teal, with a low warm glow from the city. */
+export const HAZE = {
+  teal: 0x2a8aa8,
+  warm: 0xd08a5a,
+  /** Where the haze wall stands: just behind the far hills. */
+  z: -205,
+  halfWidth: 900,
+} as const;
 
 /** The coloured outlines on some buildings, as on the real waterfront at Christmas. */
 export const SYMPHONY_COLORS = [0x3fd68a, 0xe8689f, 0xf2c46a] as const;

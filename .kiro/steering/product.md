@@ -6,10 +6,11 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 
 | Item | Value |
 | --- | --- |
-| Mood | Night. Deep blue-green palette on a dark background. |
+| Mood | Night. Deep blue-green palette on a dark background, a teal haze above the skyline, orange windows. Magenta and pink only as small neon accents on tower tops and outlines. A reference photo of the real harbour at night informed the density and the mood. |
 | Subject | The harbour: wide water taking a large share of the frame, the two shores well apart. The skyline is the main visual mass. |
-| Harbour | Wide, like the real Victoria Harbour seen from Tsim Sha Tsui: the shores are 225 units apart, the water is at least 45% of the frame height in the default view, and the ferry is small in the middle distance. It must not read as a river. |
-| Far shore | Hong Kong Island: Two IFC (tallest), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, some buildings outlined in green, pink and gold. Hills behind with the Peak and strings of small lights. |
+| View | A high oblique aerial view (orthographic, about 42 degrees up). BOTH shores are in the frame at once: the Tsim Sha Tsui promenade with the tree and clock tower in the lower foreground, the harbour in the middle, the Island skyline with the Peak behind. |
+| Harbour | The water is at least 40% of the frame height between the shorelines, and the ferry is on the water. It must not read as a river. |
+| Far shore | Hong Kong Island, dense (five rows), with Two IFC clearly the tallest (86, at least 1.5x the next tallest), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, some buildings outlined in green, pink and gold. Hills behind with the Peak and strings of small lights. |
 | Near shore | Tsim Sha Tsui promenade with the cream clock tower (clock face, pyramid top), lamp posts and exactly ONE Christmas tree. |
 | Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()` and `harbour.framing()`. |
 | Ferry | Star Ferry, green and white, simple low-poly hull and two decks. |

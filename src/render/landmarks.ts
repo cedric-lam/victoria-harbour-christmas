@@ -20,16 +20,17 @@ const GOLD = 0xf2c46a;
  * stepped tiers and a spire. It is the tallest building in the scene.
  */
 export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
-  const podiumH = 5;
-  const baseHalf = 5.0;
-  const shaftTop = 48;
-  const shaftTopHalf = 4.0;
-  const slopeTop = 54;
-  const slopeTopHalf = 2.9;
+  const podiumH = 5.5;
+  const baseHalf = 5.6;
+  const shaftTop = 62;
+  const shaftTopHalf = 4.5;
+  const slopeTop = 70;
+  const slopeTopHalf = 3.2;
+  const top = SIZES.twoIfcHeight;
 
   // Podium, shaft and sloped upper part. The body is lit by the scene lights.
-  b.body.add(prim.box(15, podiumH, 13), COLORS.ifc, { x, y: podiumH / 2, z });
-  b.body.add(prim.box(15.3, 0.35, 13.3), COLORS.buildingTop, { x, y: podiumH + 0.17, z });
+  b.body.add(prim.box(16, podiumH, 14), COLORS.ifc, { x, y: podiumH / 2, z });
+  b.body.add(prim.box(16.3, 0.35, 14.3), COLORS.buildingTop, { x, y: podiumH + 0.17, z });
   b.body.add(prim.cyl(shaftTopHalf * SQRT2, baseHalf * SQRT2, shaftTop - podiumH, 4), COLORS.ifc, {
     x,
     y: podiumH + (shaftTop - podiumH) / 2,
@@ -45,9 +46,9 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
 
   // The crown: three narrowing tiers, a cone and a mast.
   const tiers = [
-    { y0: 54, y1: 57, half: 2.4 },
-    { y0: 57, y1: 59.6, half: 1.75 },
-    { y0: 59.6, y1: 61.6, half: 1.1 },
+    { y0: 70, y1: 74, half: 2.7 },
+    { y0: 74, y1: 77.4, half: 1.95 },
+    { y0: 77.4, y1: 80, half: 1.25 },
   ];
   for (const t of tiers) {
     b.body.add(prim.box(t.half * 2, t.y1 - t.y0, t.half * 2), COLORS.buildingTop, {
@@ -56,20 +57,20 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
       z,
     });
   }
-  b.body.add(prim.cone(0.9, 2.4, 4), COLORS.metal, { x, y: 61.6 + 1.2, z, ry: Math.PI / 4 });
-  b.body.add(prim.cyl(0.04, 0.1, SIZES.twoIfcHeight - 64, 4), COLORS.metal, {
+  b.body.add(prim.cone(1.0, 2.8, 4), COLORS.metal, { x, y: 80 + 1.4, z, ry: Math.PI / 4 });
+  b.body.add(prim.cyl(0.05, 0.12, top - 82.8, 4), COLORS.metal, {
     x,
-    y: 64 + (SIZES.twoIfcHeight - 64) / 2,
+    y: 82.8 + (top - 82.8) / 2,
     z,
   });
-  b.glow.gem(x, SIZES.twoIfcHeight, z, 0.35, 0xe0463c);
+  b.glow.gem(x, top, z, 0.4, 0xe0463c);
 
   // Lit windows, brighter than the rest of the skyline so the tower stands out.
   const style = randomStyle(b.rng, { lit: 0.82, floorOn: 0.94, bands: false, tint: 0xf2d48a });
   const shaftFaces = boxFaces(x, z, podiumH + 0.6, shaftTop - 0.3, baseHalf, baseHalf, shaftTopHalf, shaftTopHalf);
   const slopeFaces = boxFaces(x, z, shaftTop + 0.2, slopeTop - 0.2, shaftTopHalf, shaftTopHalf, slopeTopHalf, slopeTopHalf);
   for (const face of [...shaftFaces, ...slopeFaces]) addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
-  for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, 7.5, 6.5)) {
+  for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, 8, 7)) {
     addFacadeWindows(b.glow, face, { ...style, bands: true, lit: 0.7 }, b.rng, b.windowLights);
   }
 
@@ -81,12 +82,17 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
     [-1, -1],
   ];
   for (const [sx, sz] of corners) {
-    litEdge(b.glow, v(x + sx * 2.4, 54, z + sz * 2.4), v(x + sx * 1.1, 61.6, z + sz * 1.1), 0.28, GOLD, 0.95);
+    litEdge(b.glow, v(x + sx * 2.7, 70, z + sz * 2.7), v(x + sx * 1.25, 80, z + sz * 1.25), 0.32, GOLD, 0.95);
   }
-  for (const t of tiers) litRing(b.glow, x, z, t.y1, t.half, GOLD, 0.26);
-  litRing(b.glow, x, z, slopeTop, slopeTopHalf, GOLD, 0.26);
+  for (const t of tiers) litRing(b.glow, x, z, t.y1, t.half, GOLD, 0.3);
+  litRing(b.glow, x, z, slopeTop, slopeTopHalf, GOLD, 0.3);
+  // A thin lit line up the corner of the shaft, so the tall tower reads from far away.
+  litEdge(b.glow, v(x + baseHalf + 0.1, podiumH, z + baseHalf + 0.1), v(x + shaftTopHalf + 0.1, shaftTop, z + shaftTopHalf + 0.1), 0.24, 0xf2d48a, 0.7);
 
-  return { kind: "landmark", name: "Two IFC", x, z, halfWidth: 7.5, height: SIZES.twoIfcHeight };
+  // The gold crown is mirrored in the water.
+  b.windowLights.push({ x, y: 74, z: z + 3, width: 1.6, color: GOLD, strength: 1.2, always: true });
+
+  return { kind: "landmark", name: "Two IFC", x, z, halfWidth: 8, height: top };
 }
 
 /** One IFC: the shorter neighbour of Two IFC. A flat-topped tower with a stepped roof. */
@@ -114,7 +120,7 @@ export function oneIfc(b: Builder, x: number, z: number): BuildingRecord {
  */
 export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
   const w = 4.9;
-  const tallest = 54;
+  const tallest = 46;
   // Heights of the front (+z), right (+x), left (-x) and back (-z) columns.
   const hFront = tallest * 0.5;
   const hRight = tallest * 0.68;
@@ -198,10 +204,10 @@ function triangleWall(
  * Its crown is lit in changing colours, like the real one.
  */
 export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
-  const total = 59;
+  const total = 52;
   const side = 11.4;
   const r = side / SQRT3; // distance from the middle to each corner
-  const shaftTop = 44;
+  const shaftTop = 37;
 
   // Flat wall faces +z, the point faces away from the viewer.
   const b0: [number, number] = [x - side / 2, z + r / 2];
@@ -213,8 +219,8 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
 
   // The roof: three narrowing steps and a pointed top, then the spire.
   const steps = [
-    { y0: 44, y1: 47, scale: 0.8 },
-    { y0: 47, y1: 50, scale: 0.58 },
+    { y0: 37, y1: 40, scale: 0.8 },
+    { y0: 40, y1: 43, scale: 0.58 },
   ];
   for (const s of steps) {
     b.body.add(prim.cyl(r * s.scale, r * s.scale, s.y1 - s.y0, 3), COLORS.roofMetal, {
@@ -224,8 +230,8 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
       ry: Math.PI,
     });
   }
-  b.body.add(prim.cone(r * 0.4, 6, 3), COLORS.roofMetal, { x, y: 50 + 3, z, ry: Math.PI });
-  b.body.add(prim.cyl(0.06, 0.16, total - 56, 4), COLORS.metal, { x, y: 56 + (total - 56) / 2, z });
+  b.body.add(prim.cone(r * 0.4, 6, 3), COLORS.roofMetal, { x, y: 43 + 3, z, ry: Math.PI });
+  b.body.add(prim.cyl(0.06, 0.16, total - 49, 4), COLORS.metal, { x, y: 49 + (total - 49) / 2, z });
   b.glow.gem(x, total, z, 0.35, 0xe0463c);
 
   const style = randomStyle(b.rng, { lit: 0.68, floorOn: 0.9, bands: false, tint: 0xa8e0d0 });
@@ -253,14 +259,18 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
     }
   };
   ring(1, shaftTop, SYMPHONY_COLORS[2]);
-  ring(0.8, 47, SYMPHONY_COLORS[1]);
-  ring(0.58, 50, SYMPHONY_COLORS[0]);
+  ring(0.8, 40, SYMPHONY_COLORS[1]);
+  ring(0.58, 43, SYMPHONY_COLORS[0]);
   // Corner lines of the roof pyramid.
   for (const p of [b0, b1, b2]) {
     const px = x + (p[0] - x) * 0.4;
     const pz = z + (p[1] - z) * 0.4;
-    litEdge(b.glow, v(p[0], shaftTop, p[1]), v(px, 56, pz), 0.24, PALE, 0.8);
+    litEdge(b.glow, v(p[0], shaftTop, p[1]), v(px, 49, pz), 0.24, PALE, 0.8);
   }
+
+  // The coloured crown is mirrored in the water: pink and green.
+  b.windowLights.push({ x, y: 40, z: z + r / 2, width: 1.4, color: SYMPHONY_COLORS[1], strength: 1.2, always: true });
+  b.windowLights.push({ x: x + 2, y: 43, z: z + r / 2, width: 1.0, color: SYMPHONY_COLORS[0], strength: 1.0, always: true });
 
   return { kind: "landmark", name: "Central Plaza", x, z, halfWidth: side / 2, height: total };
 }

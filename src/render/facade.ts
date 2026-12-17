@@ -23,6 +23,8 @@ export interface WindowLight {
   readonly width: number;
   readonly color: number;
   readonly strength: number;
+  /** Neon edges and tops: always mirrored in the water, with a longer glint. */
+  readonly always?: boolean;
 }
 
 export interface WindowStyle {

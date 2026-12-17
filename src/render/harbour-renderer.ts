@@ -84,6 +84,11 @@ export class HarbourRenderer {
     return this.lastStats;
   }
 
+  /** The drawing size in CSS pixels. */
+  get size(): { width: number; height: number } {
+    return { width: this.container.clientWidth, height: this.container.clientHeight };
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
   }

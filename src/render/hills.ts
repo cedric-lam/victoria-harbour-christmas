@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { COLORS, FESTIVE_LIGHT_COLORS, WORLD } from "./config";
+import { COLORS, FESTIVE_LIGHT_COLORS, PLACEMENT, WORLD } from "./config";
 import type { VertexBatch } from "./geometry";
 import { Rng } from "./rng";
 
@@ -30,42 +30,42 @@ interface LayerSpec {
 const LAYERS: readonly LayerSpec[] = [
   {
     name: "far hills",
-    zFront: -250,
-    zRidge: -276,
-    zBack: -312,
+    zFront: -148,
+    zRidge: -160,
+    zBack: -192,
     baseHeight: 8,
     peaks: [
-      // Victoria Peak: a single clear summit behind Central, with a shoulder either side.
-      { x: -40, height: 38, width: 30 },
-      { x: -95, height: 13, width: 46 },
-      { x: 30, height: 12, width: 50 },
-      { x: 170, height: 16, width: 70 },
-      { x: -215, height: 14, width: 60 },
-      { x: 290, height: 10, width: 60 },
+      // Victoria Peak: one clear summit behind Central, with a shoulder either side.
+      { x: PLACEMENT.peakX, height: 42, width: 24 },
+      { x: -75, height: 16, width: 40 },
+      { x: 45, height: 15, width: 44 },
+      { x: 150, height: 17, width: 62 },
+      { x: -205, height: 15, width: 60 },
+      { x: 285, height: 11, width: 60 },
     ],
     color: COLORS.hillFar,
     colorTop: 0x1a5860,
     seed: 11,
-    contourStrings: 6,
+    contourStrings: 7,
     roadStrings: 3,
   },
   {
     name: "near hills",
-    zFront: -241,
-    zRidge: -257,
-    zBack: -286,
-    baseHeight: 5,
+    zFront: -142,
+    zRidge: -152,
+    zBack: -176,
+    baseHeight: 6,
     peaks: [
-      { x: -75, height: 14, width: 50 },
-      { x: 30, height: 7, width: 44 },
-      { x: 135, height: 11, width: 60 },
-      { x: -225, height: 9, width: 60 },
-      { x: 250, height: 10, width: 70 },
+      { x: -60, height: 14, width: 44 },
+      { x: 30, height: 8, width: 40 },
+      { x: 130, height: 12, width: 56 },
+      { x: -220, height: 10, width: 60 },
+      { x: 250, height: 11, width: 66 },
     ],
     color: COLORS.hillNear,
     colorTop: 0x124149,
     seed: 23,
-    contourStrings: 5,
+    contourStrings: 6,
     roadStrings: 2,
   },
 ];
@@ -142,6 +142,18 @@ class HillLayer {
     return this.spec.zFront + (this.spec.zRidge - this.spec.zFront) * t;
   }
 
+  /** The highest vertex of the layer, with its world position. */
+  summit(): { x: number; y: number; z: number } {
+    let best = { x: 0, y: -Infinity, z: 0 };
+    for (let j = 0; j < this.heights.length; j++) {
+      for (let i = 0; i <= this.cols; i++) {
+        const y = this.heights[j]![i]!;
+        if (y > best.y) best = { x: this.xs[i]!, y, z: this.zs[j]! };
+      }
+    }
+    return best;
+  }
+
   /** Highest point of the ridge, measured on the mesh. */
   get maxHeight(): number {
     let max = 0;
@@ -193,6 +205,8 @@ class HillLayer {
 
 export interface Hills {
   readonly geometry: THREE.BufferGeometry;
+  /** The top of Victoria Peak, in world coordinates. */
+  readonly summit: { readonly x: number; readonly y: number; readonly z: number };
   /** Height of the highest hill above the water. */
   readonly peakHeight: number;
   readonly lightCount: number;
@@ -247,10 +261,10 @@ export function buildHills(glow: VertexBatch): Hills {
 
   // The Peak Tower: a small cluster of lights on the summit of Victoria Peak.
   const peakLayer = layers[0]!;
-  const peakZ = peakLayer.zAt(0.97);
+  const peakZ = peakLayer.zAt(1);
   const peakColors = [0xffd9a0, 0xf2c46a, 0xffd9a0, 0xe2584a, 0x5fd39a];
   for (let i = 0; i < 7; i++) {
-    const px = -40 - 3 + i * 1.0;
+    const px = PLACEMENT.peakX - 3 + i * 1.0;
     const py = peakLayer.heightAt(px, peakZ) + 0.9 + (i % 2) * 0.5;
     glow.gem(px, py, peakZ, 0.5, peakColors[i % peakColors.length]!);
     lightCount++;
@@ -274,6 +288,7 @@ export function buildHills(glow: VertexBatch): Hills {
 
   return {
     geometry: merged,
+    summit: layers[0]!.summit(),
     peakHeight: Math.max(...layers.map((l) => l.maxHeight)) - WORLD.groundY,
     lightCount,
   };

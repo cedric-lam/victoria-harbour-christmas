@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { WORLD } from "./render/config";
+import { PLACEMENT, WORLD } from "./render/config";
 import type { HarbourRenderer } from "./render/harbour-renderer";
 import { checkProportions } from "./render/proportions";
 
@@ -36,33 +36,58 @@ export function createDevTools(renderer: HarbourRenderer) {
     },
 
     /**
-     * Projects real scene points through the real camera. Gives the water share (far shoreline to near
-     * quay, down the middle of the screen and at the sides), and the on-screen height of the tree and
-     * the tallest tower as a share of the frame height.
+     * Projects real scene points through the real camera and reports them as a percentage of the frame
+     * (0,0 is the top left, 100,100 the bottom right). It gives:
+     * - the water share: the height of the water between the far shoreline and the near quay,
+     * - where both shores, the tree, the clock tower, the ferry, Two IFC and the Peak land, and whether
+     *   each is inside the frame,
+     * - the tree's on-screen height, and how it compares with Two IFC.
      */
     framing() {
       const camera = renderer.rig.camera;
       camera.updateMatrixWorld(true);
-      const project = (x: number, y: number, z: number): number => {
+      const at = (x: number, y: number, z: number) => {
         const p = new THREE.Vector3(x, y, z).project(camera);
-        return ((1 - p.y) / 2) * 100; // percent down from the top of the frame
+        return { x: +(((p.x + 1) / 2) * 100).toFixed(1), y: +(((1 - p.y) / 2) * 100).toFixed(1) };
       };
+      const inside = (p: { x: number; y: number }, margin = 0): boolean =>
+        p.x >= margin && p.x <= 100 - margin && p.y >= margin && p.y <= 100 - margin;
       const column = (x: number) => {
-        const far = project(x, WORLD.waterY, WORLD.farShoreZ);
-        const near = project(x, WORLD.waterY, WORLD.nearShoreZ);
-        return { x, farShorePct: +far.toFixed(1), nearQuayPct: +near.toFixed(1), waterSharePct: +(near - far).toFixed(1) };
+        const far = at(x, WORLD.waterY, WORLD.farShoreZ).y;
+        const near = at(x, WORLD.waterY, WORLD.nearShoreZ).y;
+        return { x, farShorePct: far, nearQuayPct: near, waterSharePct: +(near - far).toFixed(1) };
       };
       const m = renderer.harbour.metrics;
-      const tree = renderer.harbour.parts.tree.group.position;
-      const tallest = [...m.buildings].sort((a, b) => b.height - a.height)[0]!;
-      const treeShare = project(tree.x, 0, tree.z) - project(tree.x, m.treeHeight, tree.z);
-      const towerShare = project(tallest.x, 0, tallest.z) - project(tallest.x, tallest.height, tallest.z);
+      const parts = renderer.harbour.parts;
+      const treePos = parts.tree.group.position;
+      const clock = PLACEMENT.clockTower;
+      const ferry = parts.ferry.root.position;
+      const ifc = m.buildings.find((b) => b.name === "Two IFC")!;
+      const anchors = {
+        "near quay (middle)": at(0, WORLD.waterY, WORLD.nearShoreZ),
+        "tree base": at(treePos.x, 0, treePos.z),
+        "tree top": at(treePos.x, m.treeHeight, treePos.z),
+        "clock tower base": at(clock.x, 0, clock.z),
+        "clock tower top": at(clock.x, m.clockTowerHeight, clock.z),
+        "ferry": at(ferry.x, 0, ferry.z),
+        "far shoreline (middle)": at(0, WORLD.waterY, WORLD.farShoreZ),
+        "Two IFC base": at(ifc.x, 0, ifc.z),
+        "Two IFC top": at(ifc.x, ifc.height, ifc.z),
+        "Victoria Peak summit": at(m.summit.x, m.summit.y, m.summit.z),
+      };
+      const rows = Object.entries(anchors).map(([name, p]) => ({ name, ...p, inFrame: inside(p, 1) }));
+      const treeH = anchors["tree base"].y - anchors["tree top"].y;
+      const ifcH = anchors["Two IFC base"].y - anchors["Two IFC top"].y;
+      const size = renderer.size;
       return {
         columns: [column(-100), column(0), column(100)],
-        treeHeightPct: +treeShare.toFixed(1),
-        tallestBuilding: tallest.name,
-        tallestBuildingHeightPct: +towerShare.toFixed(1),
-        treeVsTallest: +(treeShare / towerShare).toFixed(3),
+        anchors: rows,
+        bothShoresInFrame: rows.every((r) => r.inFrame),
+        treeHeightPct: +treeH.toFixed(2),
+        treeHeightPx: Math.round((treeH / 100) * size.height),
+        twoIfcHeightPct: +ifcH.toFixed(1),
+        treeVsTwoIfc: +(treeH / ifcH).toFixed(3),
+        canvasPx: size,
       };
     },
 

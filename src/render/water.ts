@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, WORLD } from "./config";
+import { CAMERA, COLORS, HAZE, WORLD } from "./config";
 import type { FarShoreLight } from "./skyline";
 import type { WindowLight } from "./facade";
 import type { LampRecord } from "./promenade";
@@ -136,7 +136,7 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
 
   // Mirrored windows of the skyline.
   for (const w of sources.windows) {
-    if (!rng.chance(0.1)) continue;
+    if (!w.always && !rng.chance(0.26)) continue;
     const h = w.y - WORLD.waterY;
     const mx = w.x + h * cot * towardCameraX;
     const mz = w.z + h * cot * towardCameraZ;
@@ -144,7 +144,12 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     if (into < 0.6 || into > waterSpan - 24) continue;
     // Fade with distance from the far shore, so the middle of the harbour stays dark.
     const fade = 1 - 0.85 * (into / waterSpan);
-    streak(mx, mz, rng.range(3.5, 8), Math.max(0.7, w.width * 0.9), w.color, 0.5 * w.strength * fade);
+    if (w.always) {
+      // Neon and outlined towers: a longer, brighter glint in the colour of the light.
+      streak(mx, mz, rng.range(7, 14), Math.max(1, w.width * 0.7), w.color, 0.62 * w.strength * Math.max(fade, 0.45));
+      continue;
+    }
+    streak(mx, mz, rng.range(4, 10), Math.max(0.8, w.width * 0.9), w.color, 0.62 * w.strength * Math.max(fade, 0.3));
   }
 
   // Waterfront lamps of the far shore.
@@ -159,13 +164,12 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
   // Lamps on the near promenade throw light onto the water beside the quay, and a pool on the paving.
   for (const lamp of sources.lamps) {
     const edge = WORLD.nearShoreZ - 0.3;
-    streak(lamp.x - 0.6, edge, rng.range(5, 8), 0.9, 0xffd9a0, 0.34, -1);
-    streak(lamp.x + 0.7, edge, rng.range(3, 6), 0.7, 0xffd9a0, 0.26, -1);
+    streak(lamp.x - 0.4, edge, rng.range(2.5, 4.5), 0.8, 0xffd9a0, 0.2, -1);
     batch.pool(lamp.x, 0.2, lamp.z - 0.6, 3.6, 0xffd9a0, 0.22, 10);
   }
 
   // The clock tower is floodlit from below, so its cream walls show at night.
-  batch.pool(sources.clockX, 0.2, sources.clockZ, 7, 0xf2d9a0, 0.3, 12);
+  batch.pool(sources.clockX, 0.2, sources.clockZ, 8, 0xf2d9a0, 0.3, 12);
 
   // The tree: a broad warm and coloured spill on the water, and a glow on the plaza around its foot.
   const treeEdge = WORLD.nearShoreZ - 0.3;
@@ -174,8 +178,71 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     const color = sources.treeColors[i % sources.treeColors.length]!;
     streak(sources.treeX + offset, treeEdge, rng.range(5, 10.5), rng.range(0.7, 1.2), color, 0.42 - Math.abs(i - 4) * 0.04, -1);
   }
-  batch.pool(sources.treeX, 0.2, sources.treeZ, 8.5, 0xffb04a, 0.2, 14);
-  batch.pool(sources.treeX, 0.21, sources.treeZ, 5, 0xe2584a, 0.07, 12);
+  // A soft glow around the tree, turned to face the default camera. It makes the small tree stand out
+  // without making the tree any bigger. The tree's own body hides the half of it that is behind.
+  const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));
+  const up = new THREE.Vector3(
+    -Math.sin(azimuth) * Math.sin(elevation),
+    Math.cos(elevation),
+    -Math.cos(azimuth) * Math.sin(elevation),
+  );
+  // Behind the tree, along the line of sight, so the tree's own body hides the middle of the glow.
+  const away = new THREE.Vector3(
+    -Math.sin(azimuth) * Math.cos(elevation),
+    -Math.sin(elevation),
+    -Math.cos(azimuth) * Math.cos(elevation),
+  );
+  const haloCentre = new THREE.Vector3(sources.treeX, 4.2, sources.treeZ).addScaledVector(away, 5);
+  const haloRadius = 8;
+  const haloSegments = 16;
+  for (let i = 0; i < haloSegments; i++) {
+    const a0 = (i / haloSegments) * Math.PI * 2;
+    const a1 = ((i + 1) / haloSegments) * Math.PI * 2;
+    const rim = (a: number): THREE.Vector3 =>
+      haloCentre.clone().addScaledVector(right, Math.cos(a) * haloRadius).addScaledVector(up, Math.sin(a) * haloRadius);
+    batch.tri(haloCentre, rim(a0), rim(a1), 0xffc070, [0.2, 0, 0]);
+  }
+  batch.pool(sources.treeX, 0.2, sources.treeZ, 12, 0xffb04a, 0.3, 16);
+  batch.pool(sources.treeX, 0.21, sources.treeZ, 6.5, 0xffd9a0, 0.22, 14);
+  batch.pool(sources.treeX, 0.22, sources.treeZ, 5, 0xe2584a, 0.08, 12);
 
+  addHaze(batch);
   return batch;
+}
+
+/**
+ * The haze above the city: a tall wall of additive light just behind the hills. It is teal, with a low
+ * warm glow from the city. The hills and towers in front of it hide its lower part, so only the glow
+ * above the skyline shows. Like everything else in this layer it costs no extra draw call.
+ */
+function addHaze(batch: VertexBatch): void {
+  const columnWidth = 60;
+  const bands = [-16, 2, 20, 40, 62, 90];
+  const teal = [0.24, 0.17, 0.1, 0.045, 0.014, 0];
+  const warm = [0.05, 0.02, 0, 0, 0, 0];
+  // Stronger over the middle of the city, fading towards both ends. Evaluated at each vertex, so it is smooth.
+  const across = (x: number): number => 0.45 + 0.55 * Math.exp(-Math.pow(x / 240, 2));
+  for (let x = -HAZE.halfWidth; x < HAZE.halfWidth; x += columnWidth) {
+    const fl = across(x);
+    const fr = across(x + columnWidth);
+    for (let i = 0; i < bands.length - 1; i++) {
+      const y0 = bands[i]!;
+      const y1 = bands[i + 1]!;
+      const quad = (color: number, levels: number[]): void => {
+        const lo = levels[i]!;
+        const hi = levels[i + 1]!;
+        if (lo <= 0 && hi <= 0) return;
+        batch.quad(
+          new THREE.Vector3(x, y0, HAZE.z),
+          new THREE.Vector3(x + columnWidth, y0, HAZE.z),
+          new THREE.Vector3(x + columnWidth, y1, HAZE.z),
+          new THREE.Vector3(x, y1, HAZE.z),
+          color,
+          [lo * fl, lo * fr, hi * fr, hi * fl],
+        );
+      };
+      quad(HAZE.teal, teal);
+      quad(HAZE.warm, warm);
+    }
+  }
 }

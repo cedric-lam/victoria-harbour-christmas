@@ -87,7 +87,7 @@ export function buildChristmasTree(bodyMaterial: THREE.Material, lightMaterial: 
   star.position.set(0, starY, 0);
 
   // Lights wind round the tiers in a spiral. Octahedra are the cheapest solid that still looks round.
-  const lightGeometry = new THREE.OctahedronGeometry(0.17, 0);
+  const lightGeometry = new THREE.OctahedronGeometry(0.22, 0);
   const lights = new THREE.InstancedMesh(lightGeometry, lightMaterial, COUNTS.treeLights);
   lights.name = "tree-lights";
   const lightPositions: THREE.Vector3[] = [];

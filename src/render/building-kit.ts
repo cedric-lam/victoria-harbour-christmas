@@ -26,4 +26,6 @@ export interface Builder {
   readonly records: BuildingRecord[];
   /** Lit windows facing the harbour, which the water mirrors. */
   readonly windowLights: WindowLight[];
+  /** Scales the spacing of windows. Rows further back use fewer, larger windows, which saves triangles where fog hides detail. */
+  pitchScale: number;
 }

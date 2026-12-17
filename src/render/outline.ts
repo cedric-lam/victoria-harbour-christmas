@@ -1,8 +1,13 @@
 import * as THREE from "three";
+import { CAMERA } from "./config";
 import type { VertexBatch } from "./geometry";
 
-/** About where the default camera is, as a direction from the scene. Used to turn lit lines to face it. */
-const VIEW = new THREE.Vector3(0, 0.42, 0.91).normalize();
+/** The direction from the scene towards the default camera. Lit lines are turned to face it. */
+const VIEW = new THREE.Vector3(
+  Math.sin((CAMERA.azimuthDeg * Math.PI) / 180) * Math.cos((CAMERA.elevationDeg * Math.PI) / 180),
+  Math.sin((CAMERA.elevationDeg * Math.PI) / 180),
+  Math.cos((CAMERA.azimuthDeg * Math.PI) / 180) * Math.cos((CAMERA.elevationDeg * Math.PI) / 180),
+).normalize();
 
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -84,4 +89,31 @@ export function lightOutline(
   };
   ring(y1, width);
   for (const f of rings) ring(y0 + (y1 - y0) * f, width * 0.8);
+}
+
+/** A lit rectangle on a roof, at height `y`. */
+export function litRect(
+  batch: VertexBatch,
+  cx: number,
+  cz: number,
+  y: number,
+  halfWidth: number,
+  halfDepth: number,
+  color: number,
+  width = 0.3,
+  brightness = 0.95,
+): void {
+  const hw = halfWidth + 0.1;
+  const hd = halfDepth + 0.1;
+  const c: [number, number][] = [
+    [cx - hw, cz + hd],
+    [cx + hw, cz + hd],
+    [cx + hw, cz - hd],
+    [cx - hw, cz - hd],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = c[i]!;
+    const [bx, bz] = c[(i + 1) % 4]!;
+    litEdge(batch, v(ax, y, az), v(bx, y, bz), width, color, brightness);
+  }
 }

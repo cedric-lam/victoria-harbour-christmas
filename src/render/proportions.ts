@@ -8,6 +8,8 @@ export interface SceneMetrics {
   readonly lampHeight: number;
   readonly ferryHeight: number;
   readonly hillPeakHeight: number;
+  /** Top of Victoria Peak, in world coordinates. */
+  readonly summit: { readonly x: number; readonly y: number; readonly z: number };
   readonly buildings: readonly BuildingRecord[];
 }
 
@@ -32,6 +34,8 @@ export function checkProportions(m: SceneMetrics): ProportionCheck[] {
   const mids = heights("mid");
   const towers = [...heights("tower"), ...heights("landmark")];
   const tallest = Math.max(...m.buildings.map((b) => b.height));
+  const byHeight = [...m.buildings].sort((a, b) => b.height - a.height);
+  const nextTallest = byHeight[1]!;
   const shortestTower = Math.min(...towers);
   const medianMid = median(mids);
   const R = PROPORTION_RULES;
@@ -61,6 +65,11 @@ export function checkProportions(m: SceneMetrics): ProportionCheck[] {
       rule: "Clock tower is taller than the tree but shorter than half the tallest building",
       ok: m.clockTowerHeight > m.treeHeight && m.clockTowerHeight < tallest * 0.5,
       detail: `clock tower ${f(m.clockTowerHeight)}, tree ${f(m.treeHeight)}, tallest ${f(tallest)}`,
+    },
+    {
+      rule: `${byHeight[0]!.name} is at least ${R.tallestVsNext}x the next tallest building`,
+      ok: byHeight[0]!.name === "Two IFC" && byHeight[0]!.height >= nextTallest.height * R.tallestVsNext,
+      detail: `${byHeight[0]!.name} ${f(byHeight[0]!.height)} vs ${nextTallest.name} ${f(nextTallest.height)} = ${f(byHeight[0]!.height / nextTallest.height)}x`,
     },
   ];
 }
