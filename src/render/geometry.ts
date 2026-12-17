@@ -38,6 +38,11 @@ export const prim = {
  */
 export class Shape {
   private readonly parts: THREE.BufferGeometry[] = [];
+  /**
+   * When set, every part added afterwards is moved and turned by this matrix. A building is drawn at the
+   * origin facing +z, then placed on a curved shore by setting this to its position and heading.
+   */
+  placement: THREE.Matrix4 | null = null;
   /** The box around everything added so far, in the model's own coordinates. */
   readonly bounds = new THREE.Box3();
 
@@ -50,6 +55,7 @@ export class Shape {
     scale.set(at.sx ?? 1, at.sy ?? 1, at.sz ?? 1);
     matrix.compose(position, quaternion, scale);
     part.applyMatrix4(matrix);
+    if (this.placement) part.applyMatrix4(this.placement);
 
     tint.set(color);
     const count = part.getAttribute("position").count;
@@ -155,6 +161,9 @@ export class VertexBatch {
   private readonly positions: number[] = [];
   private readonly colors: number[] = [];
   private readonly c = new THREE.Color();
+  private readonly moved = new THREE.Vector3();
+  /** When set, every vertex added afterwards is moved and turned by this matrix. See `Shape.placement`. */
+  placement: THREE.Matrix4 | null = null;
 
   get triangleCount(): number {
     return this.positions.length / 9;
@@ -165,7 +174,12 @@ export class VertexBatch {
   }
 
   private push(p: THREE.Vector3, color: number | THREE.Color, brightness: number): void {
-    this.positions.push(p.x, p.y, p.z);
+    if (this.placement) {
+      this.moved.copy(p).applyMatrix4(this.placement);
+      this.positions.push(this.moved.x, this.moved.y, this.moved.z);
+    } else {
+      this.positions.push(p.x, p.y, p.z);
+    }
     if (typeof color === "number") this.c.set(color);
     else this.c.copy(color);
     this.colors.push(this.c.r * brightness, this.c.g * brightness, this.c.b * brightness);
@@ -263,4 +277,41 @@ export class VertexBatch {
     geometry.computeBoundingSphere();
     return geometry;
   }
+}
+
+/** A matrix that stands something at (x, 0, z) turned by `heading` about the y axis. */
+export function placementAt(x: number, z: number, heading: number): THREE.Matrix4 {
+  return new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(heading));
+}
+
+/**
+ * A strip of quads between two polylines of equal length, as one geometry. `up` is the direction the
+ * strip should face; triangles are wound to match, so the lit material shades the right side.
+ * Used for land, quay walls, paving and kerbs that follow a curved shore.
+ */
+export function stripGeometry(
+  a: readonly THREE.Vector3[],
+  b: readonly THREE.Vector3[],
+  up: THREE.Vector3,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const push = (...ps: THREE.Vector3[]): void => {
+    for (const p of ps) positions.push(p.x, p.y, p.z);
+  };
+  for (let i = 0; i < a.length - 1; i++) {
+    const a0 = a[i]!;
+    const a1 = a[i + 1]!;
+    const b0 = b[i]!;
+    const b1 = b[i + 1]!;
+    const normal = new THREE.Vector3().crossVectors(b0.clone().sub(a0), a1.clone().sub(a0));
+    if (normal.dot(up) >= 0) {
+      push(a0, b0, a1, b0, b1, a1);
+    } else {
+      push(a0, a1, b0, b0, a1, b1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }

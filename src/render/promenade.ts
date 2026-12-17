@@ -1,15 +1,19 @@
 import * as THREE from "three";
-import { COLORS, PLACEMENT, SIZES, WORLD } from "./config";
-import { prim, Shape, type VertexBatch } from "./geometry";
+import { CHRISTMAS_COLORS, COLORS, PLACEMENT, SIZES, WORLD } from "./config";
+import { placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
+import { KOWLOON_SHORE, PLACES, shoreSamples } from "./shore";
 
 export interface LampRecord {
+  /** Where the lamp stands. */
   readonly x: number;
   readonly z: number;
+  /** The x on the shoreline that the lamp stands behind, for finding the water's edge in front of it. */
+  readonly shoreX: number;
   readonly height: number;
 }
 
 export interface Promenade {
-  /** Ground, kerb, railing and lamp posts. Lit by the scene lights. */
+  /** Ground, kerb, paving, railing and lamp posts. Lit by the scene lights. */
   readonly body: Shape;
   /** The clock tower. A separate shape so its measured height is its own. */
   readonly clockTower: Shape;
@@ -46,7 +50,7 @@ function clockFace(
     const a1 = ((i + 1) / segments) * Math.PI * 2;
     const p0 = new THREE.Vector3(px + Math.cos(a0) * radius * ax, cy + Math.sin(a0) * radius, pz + Math.cos(a0) * radius * az);
     const p1 = new THREE.Vector3(px + Math.cos(a1) * radius * ax, cy + Math.sin(a1) * radius, pz + Math.cos(a1) * radius * az);
-    glow.tri(centre, p0, p1, COLORS.clockFace, [0.9, 0.7, 0.7]);
+    glow.tri(centre, p0, p1, COLORS.clockFace, [0.95, 0.75, 0.75]);
   }
   // Hands: ten past ten, drawn as thin dark boxes standing a little off the face.
   const handOffset = half + CLOCK_FACE_OFFSET + 0.06;
@@ -62,15 +66,21 @@ function clockFace(
       z: hz + dx * az,
     });
   };
-  // A box is enough at this size. Two short ticks stand in for the hands.
   place(radius * 0.8, -0.3);
   place(radius * 0.55, 1.05);
 }
 
+/** The Tsim Sha Tsui clock tower: a cream shaft, a clock stage with four faces, and a pyramid top. */
 function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
   const shape = new Shape();
   const hands = new Shape();
-  const { x, z } = PLACEMENT.clockTower;
+  // Drawn at the origin, then stood on the tip of the peninsula facing the water.
+  const m = placementAt(PLACES.clockTower.x, PLACES.clockTower.z, PLACES.clockTower.heading);
+  shape.placement = m;
+  hands.placement = m;
+  glow.placement = m;
+  const x = 0;
+  const z = 0;
   const half = 1.5;
   const stageHalf = 1.8;
 
@@ -116,8 +126,8 @@ function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
         new THREE.Vector3(x + 0.3, y - 0.9, wz),
         new THREE.Vector3(x + 0.3, y + 0.9, wz),
         new THREE.Vector3(x - 0.3, y + 0.9, wz),
-        0xe8964a,
-        [0.55, 0.55, 0.55, 0.55],
+        0xffd27a,
+        [0.6, 0.6, 0.6, 0.6],
       );
       const wx = x + (half + 0.04) * side;
       glow.quad(
@@ -125,76 +135,104 @@ function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
         new THREE.Vector3(wx, y - 0.9, z + 0.3),
         new THREE.Vector3(wx, y + 0.9, z + 0.3),
         new THREE.Vector3(wx, y + 0.9, z - 0.3),
-        0xe8964a,
-        [0.55, 0.55, 0.55, 0.55],
+        0xffd27a,
+        [0.6, 0.6, 0.6, 0.6],
       );
     }
   }
   shape.absorb(hands);
+  glow.placement = null;
+  shape.placement = null;
   return { shape, height };
 }
 
-/** The waterfront: ground, quay wall, kerb, railing, lamp posts and the clock tower. */
+/**
+ * The Kowloon waterfront: land, quay wall, kerb, paving, railing, lamp posts and the clock tower. All of it
+ * follows the curve of the shore, so the promenade wraps round the tip of the peninsula.
+ */
 export function buildPromenade(glow: VertexBatch): Promenade {
   const body = new Shape();
-  const near = WORLD.nearShoreZ;
-  const depth = 320;
-
-  // Ground and the wall down to the water.
-  body.add(prim.box(WORLD.halfWidth * 2, 4, depth), COLORS.land, {
-    x: 0,
-    y: -2 - 0.02,
-    z: near + depth / 2,
-  });
-  body.add(prim.box(WORLD.halfWidth * 2, 2.4, 0.5), COLORS.quay, { x: 0, y: -1.2, z: near - 0.05 });
-
-  // Paving in long stripes parallel to the water.
-  const stripes = 11;
-  const stripeWidth = 3.6;
-  for (let i = 0; i < stripes; i++) {
-    body.add(prim.box(WORLD.halfWidth * 2, 0.06, stripeWidth), COLORS.paving[i % 2]!, {
-      x: 0,
-      y: 0.03,
-      z: near + 1.4 + stripeWidth / 2 + i * stripeWidth,
+  const up = new THREE.Vector3(0, 1, 0);
+  const toWater = new THREE.Vector3(0, 0, -1);
+  const xs = shoreSamples();
+  const edge = (inland: number, y: number): THREE.Vector3[] =>
+    xs.map((x) => {
+      const p = KOWLOON_SHORE.pointInland(x, inland);
+      return new THREE.Vector3(p.x, y, p.z);
     });
+
+  // Land behind the water's edge, the quay wall down to the water, and a kerb along the top.
+  body.add(stripGeometry(edge(0, WORLD.groundY), edge(220, WORLD.groundY), up), COLORS.land);
+  body.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY - 2.4), toWater), COLORS.quay);
+  body.add(stripGeometry(edge(0, WORLD.groundY + 0.25), edge(1.1, WORLD.groundY + 0.25), up), COLORS.kerb);
+  body.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.kerb);
+
+  // Paving in long stripes that follow the shore.
+  const stripes = 9;
+  const stripeWidth = 3.4;
+  for (let i = 0; i < stripes; i++) {
+    const inner = 1.4 + i * stripeWidth;
+    body.add(
+      stripGeometry(edge(inner, WORLD.groundY + 0.04), edge(inner + stripeWidth, WORLD.groundY + 0.04), up),
+      COLORS.paving[i % 2]!,
+    );
   }
-  // Kerb along the edge.
-  body.add(prim.box(WORLD.halfWidth * 2, 0.24, 0.9), COLORS.kerb, { x: 0, y: 0.12, z: near + 0.5 });
 
   // Round paved places under the tree and in front of the clock tower.
-  body.add(prim.cyl(7.2, 7.2, 0.12, 10), COLORS.plaza, {
-    x: PLACEMENT.tree.x,
-    y: 0.08,
-    z: PLACEMENT.tree.z,
-  });
-  body.add(prim.cyl(6.2, 6.2, 0.12, 8), COLORS.plaza, {
-    x: PLACEMENT.clockTower.x,
-    y: 0.08,
-    z: PLACEMENT.clockTower.z,
-  });
+  body.add(prim.cyl(7.2, 7.2, 0.12, 10), COLORS.plaza, { x: PLACES.tree.x, y: 0.1, z: PLACES.tree.z });
+  body.add(prim.cyl(6.2, 6.2, 0.12, 8), COLORS.plaza, { x: PLACES.clockTower.x, y: 0.1, z: PLACES.clockTower.z });
 
-  // Railing: posts every few units and one rail.
-  const railZ = near + 0.35;
-  for (let x = -180; x <= 180; x += 6) {
-    body.add(prim.box(0.16, 1.1, 0.16), COLORS.metal, { x, y: 0.55, z: railZ });
+  // Railing along the curve: posts, a rail between each pair, and Christmas lights strung along it.
+  const railInland = 0.35;
+  let x = -190;
+  let previous: { x: number; z: number } | null = null;
+  let lightIndex = 0;
+  while (x <= 190) {
+    const p = KOWLOON_SHORE.pointInland(x, railInland);
+    body.add(prim.box(0.16, 1.1, 0.16), COLORS.metal, { x: p.x, y: 0.55, z: p.z });
+    if (previous) {
+      const dx = p.x - previous.x;
+      const dz = p.z - previous.z;
+      const length = Math.hypot(dx, dz);
+      body.add(prim.box(length, 0.1, 0.1), COLORS.metal, {
+        x: (p.x + previous.x) / 2,
+        y: 1.05,
+        z: (p.z + previous.z) / 2,
+        ry: -Math.atan2(dz, dx),
+      });
+      // Two lights on every span, red, gold and green in turn, with a white one now and then.
+      for (const f of [0.3, 0.7]) {
+        const color = CHRISTMAS_COLORS[lightIndex % CHRISTMAS_COLORS.length]!;
+        lightIndex++;
+        glow.gem(previous.x + dx * f, 1.3, previous.z + dz * f, 0.2, color);
+      }
+    }
+    previous = p;
+    x = KOWLOON_SHORE.advance(x, 6);
   }
-  body.add(prim.box(360, 0.1, 0.1), COLORS.metal, { x: 0, y: 1.05, z: railZ });
 
   // Lamp posts along the water's edge, leaving room around the tree and the clock tower.
   const lamps: LampRecord[] = [];
-  const lampZ = near + 2.6;
-  for (let x = -135; x <= 135; x += 15) {
-    const tooCloseToTree = Math.abs(x - PLACEMENT.tree.x) < 10;
-    const tooCloseToClock = Math.abs(x - PLACEMENT.clockTower.x) < 8;
-    if (tooCloseToTree || tooCloseToClock) continue;
-    const h = SIZES.lampHeight;
-    body.add(prim.cyl(0.34, 0.46, 0.5, 6), COLORS.metal, { x, y: 0.25, z: lampZ });
-    body.add(prim.cyl(0.09, 0.15, h - 0.4, 6), COLORS.metal, { x, y: (h - 0.4) / 2 + 0.2, z: lampZ });
-    // The lamp head leans out over the water.
-    body.add(prim.box(0.1, 0.1, 0.9), COLORS.metal, { x, y: h - 0.35, z: lampZ - 0.4 });
-    body.add(prim.box(0.55, 0.12, 0.55), COLORS.metal, { x, y: h - 0.05, z: lampZ - 0.85 });
-    glow.gem(x, h - 0.4, lampZ - 0.85, 0.3, 0xffd9a0);
-    lamps.push({ x, z: lampZ, height: h });
+  x = -150;
+  while (x <= 170) {
+    const tooCloseToTree = Math.abs(x - PLACEMENT.tree.x) < 11;
+    const tooCloseToClock = Math.abs(x - PLACEMENT.clockTower.x) < 9;
+    if (!tooCloseToTree && !tooCloseToClock) {
+      const p = KOWLOON_SHORE.pointInland(x, 2.6);
+      const h = SIZES.lampHeight;
+      // The lamp is drawn at the origin with its head leaning towards +z, then turned to face the water.
+      const lampBody = new Shape();
+      lampBody.placement = placementAt(p.x, p.z, KOWLOON_SHORE.headingAt(x));
+      lampBody.add(prim.cyl(0.34, 0.46, 0.5, 6), COLORS.metal, { y: 0.25 });
+      lampBody.add(prim.cyl(0.09, 0.15, h - 0.4, 6), COLORS.metal, { y: (h - 0.4) / 2 + 0.2 });
+      lampBody.add(prim.box(0.1, 0.1, 0.9), COLORS.metal, { y: h - 0.35, z: 0.4 });
+      lampBody.add(prim.box(0.55, 0.12, 0.55), COLORS.metal, { y: h - 0.05, z: 0.85 });
+      body.absorb(lampBody);
+      const bulb = new THREE.Vector3(0, h - 0.4, 0.85).applyMatrix4(lampBody.placement);
+      glow.gem(bulb.x, bulb.y, bulb.z, 0.3, 0xffe6a8);
+      lamps.push({ x: p.x, z: p.z, shoreX: x, height: h });
+    }
+    x = KOWLOON_SHORE.advance(x, 15);
   }
 
   const clock = buildClockTower(glow);

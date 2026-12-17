@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { COLORS, COUNTS, PLACEMENT, SIZES } from "./config";
+import { CHRISTMAS_COLORS, COLORS, COUNTS, SIZES } from "./config";
+import { PLACES } from "./shore";
 import { prim, Shape } from "./geometry";
 import { Rng } from "./rng";
 
@@ -23,7 +24,7 @@ const TIERS: readonly Tier[] = [
 const STAR_RADIUS = 0.5;
 
 /** Light colours on the tree: warm gold and orange, with some red, green and aqua for the season. */
-const LIGHT_COLORS = [0xffd36e, 0xffb04a, 0xe2584a, 0x5fd39a, 0x7fe0e0, 0xffd36e] as const;
+const LIGHT_COLORS = [CHRISTMAS_COLORS[0], CHRISTMAS_COLORS[1], CHRISTMAS_COLORS[2], CHRISTMAS_COLORS[3], CHRISTMAS_COLORS[1], CHRISTMAS_COLORS[0]] as const;
 
 export interface ChristmasTree {
   /** The whole tree. Move or scale this to place it. */
@@ -57,7 +58,7 @@ export function buildChristmasTree(bodyMaterial: THREE.Material, lightMaterial: 
   const rng = new Rng(2024);
   const group = new THREE.Group();
   group.name = "christmas-tree";
-  group.position.set(PLACEMENT.tree.x, 0, PLACEMENT.tree.z);
+  group.position.set(PLACES.tree.x, 0, PLACES.tree.z);
 
   const shape = new Shape();
   // Planter and trunk.

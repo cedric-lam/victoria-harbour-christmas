@@ -165,6 +165,7 @@ export function addFacadeWindows(
       pushWindow(glow, tmpLeft, tmpRight, uc - half, uc + half, normal, tmpUp, style.winH, color, strength);
       if (mirrorOut && face.facesHarbour) {
         tmpCentre.lerpVectors(tmpLeft, tmpRight, uc);
+        if (glow.placement) tmpCentre.applyMatrix4(glow.placement);
         mirrorOut.push({
           x: tmpCentre.x,
           y: tmpCentre.y,

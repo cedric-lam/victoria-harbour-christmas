@@ -46,7 +46,7 @@ export class Sky {
       const fadeTowardsHorizon = 1 - y / (h * 0.75);
       const alpha = rng.range(0.15, 0.55) * (0.35 + 0.65 * fadeTowardsHorizon);
       const size = rng.chance(0.12) ? 1.6 : 1;
-      ctx.fillStyle = `rgba(150, 205, 215, ${alpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(205, 218, 245, ${alpha.toFixed(3)})`;
       ctx.fillRect(x, y, size, size);
     }
   }

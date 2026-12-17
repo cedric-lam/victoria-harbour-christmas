@@ -25,6 +25,7 @@ export class HarbourRenderer {
   private readonly sky: Sky;
   private readonly resizeObserver: ResizeObserver;
   private dirty = true;
+  private drawn = 0;
   private lastStats: RenderStats = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
 
   constructor(
@@ -42,6 +43,12 @@ export class HarbourRenderer {
     container.appendChild(this.renderer.domElement);
 
     this.rig = new CameraRig(this.renderer.domElement);
+    // OrbitControls calls its own update() inside the wheel and pointer handlers, which uses up the
+    // "camera moved" result before the frame loop asks for it. Without this listener a wheel zoom
+    // changes the camera but is never drawn. The controls fire "change" from inside update(), so listen to that.
+    this.rig.controls.addEventListener("change", () => {
+      this.dirty = true;
+    });
     this.sky = new Sky(skyCanvas);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -69,6 +76,7 @@ export class HarbourRenderer {
     const moved = this.rig.update();
     if (!moved && !this.dirty) return false;
     this.dirty = false;
+    this.drawn++;
     this.renderer.render(this.harbour.scene, this.rig.camera);
     const info = this.renderer.info;
     this.lastStats = {
@@ -78,6 +86,11 @@ export class HarbourRenderer {
       textures: info.memory.textures,
     };
     return true;
+  }
+
+  /** How many frames have been drawn so far. Used by the dev tools to tell whether an input redrew the scene. */
+  get drawCount(): number {
+    return this.drawn;
   }
 
   get stats(): RenderStats {

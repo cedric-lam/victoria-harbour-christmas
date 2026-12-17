@@ -6,12 +6,12 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 
 | Item | Value |
 | --- | --- |
-| Mood | Night. Deep blue-green palette on a dark background, a teal haze above the skyline, orange windows. Magenta and pink only as small neon accents on tower tops and outlines. A reference photo of the real harbour at night informed the density and the mood. |
+| Mood | A natural night: deep blue sky and water, dark navy buildings, warm yellow-white windows, white and gold landmark lighting, a green and white Star Ferry, red, gold and green Christmas lights. A subtle blue-grey haze at most. No teal wash, no pink or magenta. A reference photo of the real harbour at night informed the density and the mood. |
 | Subject | The harbour: wide water taking a large share of the frame, the two shores well apart. The skyline is the main visual mass. |
 | View | A high oblique aerial view (orthographic, about 42 degrees up). BOTH shores are in the frame at once: the Tsim Sha Tsui promenade with the tree and clock tower in the lower foreground, the harbour in the middle, the Island skyline with the Peak behind. |
-| Harbour | The water is at least 40% of the frame height between the shorelines, and the ferry is on the water. It must not read as a river. |
-| Far shore | Hong Kong Island, dense (five rows), with Two IFC clearly the tallest (86, at least 1.5x the next tallest), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, some buildings outlined in green, pink and gold. Hills behind with the Peak and strings of small lights. |
-| Near shore | Tsim Sha Tsui promenade with the cream clock tower (clock face, pyramid top), lamp posts and exactly ONE Christmas tree. |
+| Harbour | Curved, non-parallel shorelines: a Kowloon peninsula whose tip juts towards the Island, and a long Island arc at an angle to it. The harbour is narrowest in the middle and at least twice as wide at both ends. It must not read as a river or a canal. |
+| Far shore | Hong Kong Island, dense (five rows that follow the shore curve), with Two IFC clearly the tallest (86, at least 1.5x the next tallest), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, some buildings outlined in gold and white. Seen from Tsim Sha Tsui, Central Plaza is on the left and Two IFC on the right. Hills behind with the Peak and strings of small lights. |
+| Near shore | The Tsim Sha Tsui peninsula: a promenade wrapped round its tip with the cream clock tower (clock face, pyramid top), lamp posts, red, gold and green railing lights and exactly ONE Christmas tree, facing the Island. Low Kowloon buildings on both flanks. |
 | Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()` and `harbour.framing()`. |
 | Ferry | Star Ferry, green and white, simple low-poly hull and two decks. |
 | Water | Dark, with subtle light streaks under the skyline and spill from the tree and lamps. |

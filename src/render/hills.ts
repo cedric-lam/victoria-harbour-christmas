@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { COLORS, FESTIVE_LIGHT_COLORS, PLACEMENT, WORLD } from "./config";
 import type { VertexBatch } from "./geometry";
 import { Rng } from "./rng";
+import { ISLAND_SHORE, KOWLOON_SHORE, type Shoreline } from "./shore";
 
 interface Peak {
   readonly x: number;
@@ -11,11 +12,14 @@ interface Peak {
 
 interface LayerSpec {
   readonly name: string;
-  /** Where the slope starts (at ground level) and where the ridge is, as z values. */
-  readonly zFront: number;
-  readonly zRidge: number;
-  /** The ridge falls away again behind it so the back is never seen as a wall. */
-  readonly zBack: number;
+  /** The shore the hills stand behind. The rows of the mesh follow its curve. */
+  readonly shore: Shoreline;
+  /** +1 when the hills lie at larger z than the shore (behind Kowloon), -1 when they lie at smaller z (behind the Island). */
+  readonly side: 1 | -1;
+  /** How far behind the shore the slope starts (at ground level), where the ridge is, and where it falls back to the ground. */
+  readonly frontOffset: number;
+  readonly ridgeOffset: number;
+  readonly backOffset: number;
   readonly baseHeight: number;
   readonly peaks: readonly Peak[];
   readonly color: number;
@@ -26,47 +30,71 @@ interface LayerSpec {
   readonly roadStrings: number;
 }
 
-/** The ridge nearer the city, and the taller one behind it. */
+/** The hills behind the Island (with the Peak), and lower hills behind Kowloon. */
 const LAYERS: readonly LayerSpec[] = [
   {
     name: "far hills",
-    zFront: -148,
-    zRidge: -160,
-    zBack: -192,
+    shore: ISLAND_SHORE,
+    side: -1,
+    frontOffset: 54,
+    ridgeOffset: 67,
+    backOffset: 94,
     baseHeight: 8,
     peaks: [
       // Victoria Peak: one clear summit behind Central, with a shoulder either side.
-      { x: PLACEMENT.peakX, height: 42, width: 24 },
-      { x: -75, height: 16, width: 40 },
-      { x: 45, height: 15, width: 44 },
-      { x: 150, height: 17, width: 62 },
-      { x: -205, height: 15, width: 60 },
-      { x: 285, height: 11, width: 60 },
+      { x: PLACEMENT.peakX, height: 36, width: 24 },
+      { x: -50, height: 16, width: 40 },
+      { x: 95, height: 15, width: 44 },
+      { x: 190, height: 17, width: 62 },
+      { x: -190, height: 15, width: 60 },
+      { x: 300, height: 11, width: 60 },
     ],
     color: COLORS.hillFar,
-    colorTop: 0x1a5860,
+    colorTop: 0x1d2c4c,
     seed: 11,
     contourStrings: 7,
     roadStrings: 3,
   },
   {
     name: "near hills",
-    zFront: -142,
-    zRidge: -152,
-    zBack: -176,
+    shore: ISLAND_SHORE,
+    side: -1,
+    frontOffset: 47,
+    ridgeOffset: 57,
+    backOffset: 80,
     baseHeight: 6,
     peaks: [
-      { x: -60, height: 14, width: 44 },
-      { x: 30, height: 8, width: 40 },
-      { x: 130, height: 12, width: 56 },
-      { x: -220, height: 10, width: 60 },
-      { x: 250, height: 11, width: 66 },
+      { x: -30, height: 14, width: 44 },
+      { x: 60, height: 8, width: 40 },
+      { x: 150, height: 12, width: 56 },
+      { x: -200, height: 10, width: 60 },
+      { x: 270, height: 11, width: 66 },
     ],
     color: COLORS.hillNear,
-    colorTop: 0x124149,
+    colorTop: 0x16233c,
     seed: 23,
     contourStrings: 6,
     roadStrings: 2,
+  },
+  {
+    name: "Kowloon hills",
+    shore: KOWLOON_SHORE,
+    side: 1,
+    // Low and far back: from the lowest camera angle these must still clear the tree and the clock tower.
+    frontOffset: 96,
+    ridgeOffset: 118,
+    backOffset: 160,
+    baseHeight: 3,
+    peaks: [
+      { x: -120, height: 6, width: 70 },
+      { x: 60, height: 7, width: 80 },
+      { x: 220, height: 5, width: 70 },
+    ],
+    color: COLORS.hillNear,
+    colorTop: 0x14203a,
+    seed: 37,
+    contourStrings: 3,
+    roadStrings: 0,
   },
 ];
 
@@ -74,31 +102,37 @@ const SPACING_X = 11;
 const ROWS = 5;
 const SPAN = WORLD.halfWidth;
 
-/** One faceted ridge. It can answer "how high is the ground here", so lights sit on the surface. */
+/** One faceted ridge. It can say where a point on its surface is, so lights sit on it exactly. */
 class HillLayer {
   private readonly cols: number;
   private readonly xs: number[] = [];
-  private readonly zs: number[] = [];
-  /** heights[j][i], row 0 at the front, the last rows behind the ridge. */
+  /** [row][column]. Row 0 is the front of the slope, the last rows are behind the ridge. */
+  private readonly zs: number[][] = [];
   private readonly heights: number[][] = [];
+  private readonly rowCount: number;
 
   constructor(readonly spec: LayerSpec) {
     this.cols = Math.ceil((SPAN * 2) / SPACING_X);
     for (let i = 0; i <= this.cols; i++) this.xs.push(-SPAN + i * SPACING_X);
 
+    // Row offsets behind the shore: ROWS steps up the slope to the ridge, then two rows falling back.
+    const offsets: number[] = [];
     for (let j = 0; j <= ROWS; j++) {
-      this.zs.push(spec.zFront + ((spec.zRidge - spec.zFront) * j) / ROWS);
+      offsets.push(spec.frontOffset + ((spec.ridgeOffset - spec.frontOffset) * j) / ROWS);
     }
-    // Two rows behind the ridge that drop to the ground.
-    this.zs.push(spec.zRidge + (spec.zBack - spec.zRidge) * 0.5);
-    this.zs.push(spec.zBack);
+    offsets.push(spec.ridgeOffset + (spec.backOffset - spec.ridgeOffset) * 0.5);
+    offsets.push(spec.backOffset);
+    this.rowCount = offsets.length;
 
     const rng = new Rng(spec.seed);
-    const last = this.zs.length - 1;
-    for (let j = 0; j <= last; j++) {
-      const row: number[] = [];
+    for (let j = 0; j < this.rowCount; j++) {
+      const zRow: number[] = [];
+      const hRow: number[] = [];
       for (let i = 0; i <= this.cols; i++) {
-        const ridge = this.ridge(this.xs[i]!);
+        const x = this.xs[i]!;
+        // The row follows the shore, so the hills curve with it.
+        zRow.push(spec.shore.zAt(x) + spec.side * offsets[j]!);
+        const ridge = this.ridge(x);
         let y: number;
         if (j <= ROWS) {
           const t = j / ROWS;
@@ -108,9 +142,10 @@ class HillLayer {
         } else {
           y = 0;
         }
-        row.push(Math.max(0, y) + WORLD.groundY);
+        hRow.push(Math.max(0, y) + WORLD.groundY);
       }
-      this.heights.push(row);
+      this.zs.push(zRow);
+      this.heights.push(hRow);
     }
   }
 
@@ -120,35 +155,37 @@ class HillLayer {
     return h;
   }
 
-  /** Ground height at (x, z) on the same triangles the mesh is drawn with. */
-  heightAt(x: number, z: number): number {
+  private vertex(i: number, j: number): THREE.Vector3 {
+    return new THREE.Vector3(this.xs[i]!, this.heights[j]![i]!, this.zs[j]![i]!);
+  }
+
+  /**
+   * A point on the surface, found on the same triangles the mesh is drawn with. `x` is along the shore and
+   * `t` is how far up the slope: 0 at the front, 1 at the ridge.
+   */
+  pointAt(x: number, t: number): THREE.Vector3 {
     const fx = (x + SPAN) / SPACING_X;
     const i = Math.min(this.cols - 1, Math.max(0, Math.floor(fx)));
     const u = Math.min(1, Math.max(0, fx - i));
-    let j = 0;
-    while (j < this.zs.length - 2 && z < this.zs[j + 1]!) j++;
-    const z0 = this.zs[j]!;
-    const z1 = this.zs[j + 1]!;
-    const v = Math.min(1, Math.max(0, (z - z0) / (z1 - z0)));
-    const a = this.heights[j]![i]!;
-    const b = this.heights[j]![i + 1]!;
-    const c = this.heights[j + 1]![i + 1]!;
-    const d = this.heights[j + 1]![i]!;
-    return u + v <= 1 ? a + u * (b - a) + v * (d - a) : c + (1 - u) * (d - c) + (1 - v) * (b - c);
+    const fj = Math.min(ROWS, Math.max(0, t * ROWS));
+    const j = Math.min(ROWS - 1, Math.floor(fj));
+    const v = fj - j;
+    const a = this.vertex(i, j);
+    const b = this.vertex(i + 1, j);
+    const c = this.vertex(i + 1, j + 1);
+    const d = this.vertex(i, j + 1);
+    // Same split as `build`: triangles (a, b, d) and (b, c, d).
+    return u + v <= 1
+      ? a.clone().add(b.clone().sub(a).multiplyScalar(u)).add(d.clone().sub(a).multiplyScalar(v))
+      : c.clone().add(d.clone().sub(c).multiplyScalar(1 - u)).add(b.clone().sub(c).multiplyScalar(1 - v));
   }
 
-  /** z of the row at fraction `t` of the way from the front to the ridge. */
-  zAt(t: number): number {
-    return this.spec.zFront + (this.spec.zRidge - this.spec.zFront) * t;
-  }
-
-  /** The highest vertex of the layer, with its world position. */
-  summit(): { x: number; y: number; z: number } {
-    let best = { x: 0, y: -Infinity, z: 0 };
-    for (let j = 0; j < this.heights.length; j++) {
+  /** The highest vertex of the layer, in world coordinates. */
+  summit(): THREE.Vector3 {
+    let best = new THREE.Vector3(0, -Infinity, 0);
+    for (let j = 0; j < this.rowCount; j++) {
       for (let i = 0; i <= this.cols; i++) {
-        const y = this.heights[j]![i]!;
-        if (y > best.y) best = { x: this.xs[i]!, y, z: this.zs[j]! };
+        if (this.heights[j]![i]! > best.y) best = this.vertex(i, j);
       }
     }
     return best;
@@ -170,8 +207,6 @@ class HillLayer {
     const tint = new THREE.Color();
     const peak = this.maxHeight;
 
-    const vertex = (i: number, j: number): THREE.Vector3 =>
-      new THREE.Vector3(this.xs[i]!, this.heights[j]![i]!, this.zs[j]!);
     const push = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3): void => {
       const centre = (p.y + q.y + r.y) / 3;
       const f = Math.min(1, Math.max(0, (centre - WORLD.groundY) / peak));
@@ -184,14 +219,20 @@ class HillLayer {
       }
     };
 
-    for (let j = 0; j < this.zs.length - 1; j++) {
+    for (let j = 0; j < this.rowCount - 1; j++) {
       for (let i = 0; i < this.cols; i++) {
-        const a = vertex(i, j);
-        const b = vertex(i + 1, j);
-        const c = vertex(i + 1, j + 1);
-        const d = vertex(i, j + 1);
-        push(a, b, d);
-        push(b, c, d);
+        const a = this.vertex(i, j);
+        const b = this.vertex(i + 1, j);
+        const c = this.vertex(i + 1, j + 1);
+        const d = this.vertex(i, j + 1);
+        // Wound so the surface faces up, whichever way the rows run.
+        if (this.spec.side < 0) {
+          push(a, b, d);
+          push(b, c, d);
+        } else {
+          push(a, d, b);
+          push(b, d, c);
+        }
       }
     }
 
@@ -207,14 +248,16 @@ export interface Hills {
   readonly geometry: THREE.BufferGeometry;
   /** The top of Victoria Peak, in world coordinates. */
   readonly summit: { readonly x: number; readonly y: number; readonly z: number };
+  /** z of the farthest hill behind the Island, so the haze can stand just behind it. */
+  readonly farthestZ: number;
   /** Height of the highest hill above the water. */
   readonly peakHeight: number;
   readonly lightCount: number;
 }
 
 /**
- * The hills behind the skyline, as one mesh, with strings of small lights added to `glow`.
- * Some strings use a repeating red, green and gold pattern, the rest are warm.
+ * The hills: the Peak and its ridges behind the Island, and lower hills behind Kowloon. They are one mesh.
+ * Strings of small lights are added to `glow`. Some strings repeat red, gold and green, the rest are warm white.
  */
 export function buildHills(glow: VertexBatch): Hills {
   const layers = LAYERS.map((spec) => new HillLayer(spec));
@@ -223,10 +266,10 @@ export function buildHills(glow: VertexBatch): Hills {
 
   layers.forEach((layer, layerIndex) => {
     const rng = new Rng(layer.spec.seed * 31 + 5);
-    const festive = [0xe2584a, 0xf2c46a, 0x5fd39a, 0xf2c46a];
-    const place = (x: number, z: number, color: number): void => {
-      const y = layer.heightAt(x, z) + 0.55;
-      glow.gem(x, y, z, 0.42, color);
+    const festive = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xffc94a];
+    const place = (x: number, t: number, color: number): void => {
+      const p = layer.pointAt(x, t);
+      glow.gem(p.x, p.y + 0.55, p.z, 0.42, color);
       lightCount++;
     };
 
@@ -239,8 +282,7 @@ export function buildHills(glow: VertexBatch): Hills {
       const step = rng.range(2.3, 3.0);
       let n = 0;
       for (let x = x0; x < x0 + length; x += step) {
-        const z = layer.zAt(t) + Math.sin(x * 0.07 + s) * 1.4;
-        place(x, z, isFestive ? festive[n % festive.length]! : rng.weighted(FESTIVE_LIGHT_COLORS));
+        place(x, t, isFestive ? festive[n % festive.length]! : rng.weighted(FESTIVE_LIGHT_COLORS));
         n++;
       }
     }
@@ -249,11 +291,9 @@ export function buildHills(glow: VertexBatch): Hills {
     for (let s = 0; s < layer.spec.roadStrings; s++) {
       const x0 = rng.range(-SPAN * 0.5, SPAN * 0.5);
       const dir = rng.chance(0.5) ? 1 : -1;
-      const step = 0.045;
       let n = 0;
-      for (let t = 0.12; t < 0.82; t += step) {
-        const x = x0 + dir * (t - 0.12) * 60 + Math.sin(t * 14) * 7;
-        place(x, layer.zAt(t), n % 3 === 0 ? 0xf2c46a : 0xffd9a0);
+      for (let t = 0.12; t < 0.82; t += 0.045) {
+        place(x0 + dir * (t - 0.12) * 60 + Math.sin(t * 14) * 7, t, n % 3 === 0 ? 0xffe6a8 : 0xfff2d0);
         n++;
       }
     }
@@ -261,12 +301,10 @@ export function buildHills(glow: VertexBatch): Hills {
 
   // The Peak Tower: a small cluster of lights on the summit of Victoria Peak.
   const peakLayer = layers[0]!;
-  const peakZ = peakLayer.zAt(1);
-  const peakColors = [0xffd9a0, 0xf2c46a, 0xffd9a0, 0xe2584a, 0x5fd39a];
+  const peakColors = [0xfff2d0, 0xffd27a, 0xfff2d0, 0xe83a3a, 0x3fd36a];
   for (let i = 0; i < 7; i++) {
-    const px = PLACEMENT.peakX - 3 + i * 1.0;
-    const py = peakLayer.heightAt(px, peakZ) + 0.9 + (i % 2) * 0.5;
-    glow.gem(px, py, peakZ, 0.5, peakColors[i % peakColors.length]!);
+    const p = peakLayer.pointAt(PLACEMENT.peakX - 3 + i * 1.0, 1);
+    glow.gem(p.x, p.y + 0.9 + (i % 2) * 0.5, p.z, 0.5, peakColors[i % peakColors.length]!);
     lightCount++;
   }
 
@@ -286,9 +324,13 @@ export function buildHills(glow: VertexBatch): Hills {
   merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   merged.computeBoundingSphere();
 
+  // The farthest hill behind the Island: the haze stands just behind it.
+  const farthest = Math.min(...layers.filter((l) => l.spec.side < 0).map((l) => l.spec.shore.zAt(0) - l.spec.backOffset));
+
   return {
     geometry: merged,
-    summit: layers[0]!.summit(),
+    summit: peakLayer.summit(),
+    farthestZ: farthest,
     peakHeight: Math.max(...layers.map((l) => l.maxHeight)) - WORLD.groundY,
     lightCount,
   };

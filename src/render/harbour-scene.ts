@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { COLORS, LIGHTS, PLACEMENT, SIZES } from "./config";
+import { COLORS, HAZE, LIGHTS, SIZES } from "./config";
+import { PLACES } from "./shore";
 import { buildFerry, type Ferry } from "./ferry";
 import { VertexBatch } from "./geometry";
 import { buildHills } from "./hills";
@@ -54,12 +55,12 @@ export class HarbourScene {
       // Fog would add its own colour to the glow. The streaks are all inside the harbour, so skip it.
       fog: false,
     });
-    // The clock tower is floodlit, so it carries a warm glow of its own. Without it the teal scene
-    // lights would turn its cream walls dark green.
-    const floodlit = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x8a7a48 });
+    // The clock tower is floodlit, so it carries a warm glow of its own. Without it the blue night
+    // lights would turn its cream walls grey.
+    const floodlit = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6e6240 });
     const water = new THREE.MeshPhongMaterial({
       vertexColors: true,
-      specular: 0x1b4a52,
+      specular: 0x2a3f6a,
       shininess: 40,
     });
     const treeLightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -86,16 +87,17 @@ export class HarbourScene {
     const tree = buildChristmasTree(lit, treeLightMaterial, starMaterial);
     const ferry = buildFerry(lit, glowMaterial, additive);
 
-    const treeColors = [0xffd36e, 0xffb04a, 0xe2584a, 0x5fd39a, 0x7fe0e0];
+    const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];
     const waterLight = buildWaterLight({
       windows: skyline.windowLights,
       farShoreLights: farShore.lights,
       lamps: promenade.lamps,
-      treeX: PLACEMENT.tree.x,
-      treeZ: PLACEMENT.tree.z,
+      treeX: PLACES.tree.x,
+      treeZ: PLACES.tree.z,
       treeColors,
-      clockX: PLACEMENT.clockTower.x,
-      clockZ: PLACEMENT.clockTower.z,
+      clockX: PLACES.clockTower.x,
+      clockZ: PLACES.clockTower.z,
+      hazeZ: hills.farthestZ - HAZE.behindHills,
     });
 
     const make = (geometry: THREE.BufferGeometry, material: THREE.Material, name: string): THREE.Mesh => {

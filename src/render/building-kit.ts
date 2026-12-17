@@ -24,8 +24,13 @@ export interface Builder {
   readonly glow: VertexBatch;
   readonly rng: Rng;
   readonly records: BuildingRecord[];
-  /** Lit windows facing the harbour, which the water mirrors. */
+  /** Lit windows facing the harbour, which the water mirrors. These are in world coordinates. */
   readonly windowLights: WindowLight[];
+  /** Adds a light to be mirrored in the water. Give it in the building's own coordinates: it is placed with the building. */
+  mirror(light: WindowLight): void;
+  /** Where the building being drawn stands in the world. Records use these, since the drawing itself is at the origin. */
+  originX: number;
+  originZ: number;
   /** Scales the spacing of windows. Rows further back use fewer, larger windows, which saves triangles where fog hides detail. */
   pitchScale: number;
 }

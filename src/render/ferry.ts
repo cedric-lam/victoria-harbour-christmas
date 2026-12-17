@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, PLACEMENT, SIZES, WORLD } from "./config";
+import { CAMERA, COLORS, SIZES, WORLD } from "./config";
+import { PLACES } from "./shore";
 import { prim, Shape, VertexBatch } from "./geometry";
 
 /**
@@ -116,7 +117,7 @@ export function buildFerry(
       const x = -width / 2 + i * row.spacing;
       for (const side of [1, -1]) {
         const z = side * (row.half + 0.03);
-        const color = (i + (side > 0 ? 0 : 1)) % 5 === 0 ? 0xa8e0d0 : 0xf2c46a;
+        const color = (i + (side > 0 ? 0 : 1)) % 5 === 0 ? 0xfff2d0 : 0xffd27a;
         glow.quad(
           new THREE.Vector3(x - 0.36, row.y - 0.26, z),
           new THREE.Vector3(x + 0.36, row.y - 0.26, z),
@@ -141,7 +142,7 @@ export function buildFerry(
 
   const hull = new THREE.Group();
   hull.name = "ferry-hull";
-  hull.rotation.y = PLACEMENT.ferry.heading;
+  hull.rotation.y = PLACES.ferry.heading;
   hull.add(body, windows);
 
   // Glints under the boat: each lit window on the camera side is mirrored a little way towards the viewer.
@@ -175,7 +176,7 @@ export function buildFerry(
 
   const root = new THREE.Group();
   root.name = "star-ferry";
-  root.position.set(PLACEMENT.ferry.x, WORLD.waterY, PLACEMENT.ferry.z);
+  root.position.set(PLACES.ferry.x, WORLD.waterY, PLACES.ferry.z);
   root.add(hull, reflection);
 
   return { root, hull, reflection, length, height: bounds.max.y };

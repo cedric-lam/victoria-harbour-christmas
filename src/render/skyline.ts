@@ -1,4 +1,5 @@
-import { COLORS, NEON_COLORS, PLACEMENT, SIZES, SYMPHONY_COLORS, WORLD } from "./config";
+import * as THREE from "three";
+import { COLORS, OUTLINE_COLORS, PLACEMENT, SIZES, WORLD } from "./config";
 import {
   addFacadeWindows,
   boxFaces,
@@ -7,11 +8,12 @@ import {
   type WindowLight,
   type WindowStyle,
 } from "./facade";
-import { gableGeometry, prim, Shape, type VertexBatch } from "./geometry";
+import { gableGeometry, placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { bankOfChina, centralPlaza, observationWheel, oneIfc, twoIfc } from "./landmarks";
-import { lightOutline, litRect } from "./outline";
+import { lightOutline } from "./outline";
 import type { Rng } from "./rng";
+import { ISLAND_SHORE, KOWLOON_SHORE, PLACES, shoreSamples, type Shoreline } from "./shore";
 
 export type { BuildingKind, BuildingRecord } from "./building-kit";
 
@@ -23,7 +25,8 @@ export interface Skyline {
 }
 
 interface Row {
-  readonly z: number;
+  /** How far back from the water's edge the row stands, along the shore's normal. */
+  readonly inland: number;
   readonly depth: readonly [number, number];
   readonly width: readonly [number, number];
   readonly gap: readonly [number, number];
@@ -34,12 +37,12 @@ interface Row {
 }
 
 /**
- * Five rows of ordinary buildings, 9 units apart. They are packed close, the way Hong Kong is, and the
+ * Five rows of ordinary buildings, 9 units apart, each following the curve of the shore. They are packed close, the way Hong Kong is, and the
  * rows further back are taller, so the whole mass climbs towards the hills like it does in the photo.
  */
 const ROWS: readonly Row[] = [
   {
-    z: -100,
+    inland: 10,
     depth: [6, 8.5],
     width: [6, 10],
     gap: [0.3, 1.4],
@@ -51,7 +54,7 @@ const ROWS: readonly Row[] = [
     reach: 330,
   },
   {
-    z: -109,
+    inland: 19,
     depth: [6, 8.5],
     width: [6, 10],
     gap: [0.3, 1.4],
@@ -63,7 +66,7 @@ const ROWS: readonly Row[] = [
     reach: 300,
   },
   {
-    z: -118,
+    inland: 28,
     depth: [6.5, 9],
     width: [6.5, 10.5],
     gap: [0.3, 1.6],
@@ -75,7 +78,7 @@ const ROWS: readonly Row[] = [
     reach: 270,
   },
   {
-    z: -127,
+    inland: 37,
     depth: [6.5, 9],
     width: [7, 11],
     gap: [0.3, 1.8],
@@ -86,7 +89,7 @@ const ROWS: readonly Row[] = [
     reach: 240,
   },
   {
-    z: -136,
+    inland: 46,
     depth: [7, 9.5],
     width: [7, 12],
     gap: [0.4, 2.2],
@@ -103,7 +106,7 @@ const COARSE_FROM_ROW = 3;
 
 function heightFor(kind: BuildingKind, x: number, rng: Rng): number {
   // Buildings are taller towards the middle of the skyline and fall away towards both ends.
-  const envelope = Math.exp(-Math.pow((x + 10) / 150, 2));
+  const envelope = Math.exp(-Math.pow((x - 20) / 160, 2));
   const scale = 0.55 + 0.45 * envelope;
   switch (kind) {
     case "low":
@@ -285,88 +288,142 @@ function addGeneric(
     default:
       top = slab(b, x, z, w, d, h, kind === "tower" || kind === "high");
   }
-  b.records.push({ kind: classify(h), name: `${style} ${kind}`, x, z, halfWidth: w / 2, height: top });
+  b.records.push({ kind: classify(h), name: `${style} ${kind}`, x: b.originX, z: b.originZ, halfWidth: w / 2, height: top });
   return style;
 }
 
 // --- The Island skyline --------------------------------------------------------------------
 
 /**
- * Where the landmarks stand, left to right as seen from Tsim Sha Tsui. `reserve` is half the width of
- * ground each one needs, so ordinary buildings keep clear. They stand in the middle row, which is why
- * the row in front of them stays low.
+ * Where the landmarks stand along the Island shore, from Tsim Sha Tsui looking south: east (Wan Chai) is on
+ * the left of the view and west (Central) on the right. So, left to right: Central Plaza, Bank of China,
+ * the Observation Wheel on the Central waterfront, Two IFC and One IFC. `reserve` is half the width of ground
+ * each one needs, so ordinary buildings keep clear.
  */
-const LANDMARK_Z = -118;
+const LANDMARK_INLAND = 28;
 const LANDMARK_ROW = 2;
 const LANDMARKS: readonly {
   readonly x: number;
   readonly reserve: number;
   readonly build: (b: Builder, x: number, z: number) => BuildingRecord;
 }[] = [
-  { x: -84, reserve: 8, build: oneIfc },
-  { x: -54, reserve: 13, build: twoIfc },
-  { x: -2, reserve: 10, build: bankOfChina },
-  { x: 28, reserve: 10, build: centralPlaza },
+  { x: -66, reserve: 10, build: centralPlaza },
+  { x: -28, reserve: 10, build: bankOfChina },
+  { x: 50, reserve: 13, build: twoIfc },
+  { x: 80, reserve: 8, build: oneIfc },
 ];
 
-/**
- * Ordinary buildings that get a coloured outline, as at Christmas, and a few that get a neon cap.
- * Both are mirrored in the water, so pink and gold glints lie under them.
- */
-function accents(b: Builder, x: number, z: number, w: number, d: number, h: number): void {
-  if (h >= 17 && b.rng.chance(0.2)) {
-    const color = b.rng.pick(SYMPHONY_COLORS);
-    lightOutline(b.glow, x, z, 0.8, h + 0.4, w / 2, d / 2, color, b.rng.chance(0.5) ? [0.5] : [], 0.3);
-    b.windowLights.push({ x, y: h * 0.7, z: z + d / 2, width: 0.9, color, strength: 0.9, always: true });
-    return;
-  }
-  if (h >= 24 && b.rng.chance(0.14)) {
-    // A neon cap: a lit rim round the roof and a glowing roof panel. Pink, magenta or blue.
-    const color = b.rng.pick(NEON_COLORS);
-    const y = h + 0.5;
-    litRect(b.glow, x, z, y, w / 2 + 0.15, d / 2 + 0.15, color, 0.5, 1);
-    litRect(b.glow, x, z, y - 1.6, w / 2 + 0.05, d / 2 + 0.05, color, 0.4, 0.8);
-    b.windowLights.push({ x, y: h, z: z + d / 2, width: w * 0.7, color, strength: 1.3, always: true });
-  }
+/** Stands the building at the shore position `x`, `inland` back from the water, facing the harbour. */
+function placeOnShore(b: Builder, x: number, inland: number, shore: Shoreline = ISLAND_SHORE): void {
+  const p = shore.pointInland(x, inland);
+  const m = placementAt(p.x, p.z, shore.headingAt(x));
+  b.body.placement = m;
+  b.glow.placement = m;
+  b.originX = p.x;
+  b.originZ = p.z;
+}
+
+/** Some tall plain blocks get a coloured outline, as at Christmas. It is mirrored in the water. */
+function accents(b: Builder, w: number, d: number, h: number): void {
+  if (h < 17 || !b.rng.chance(0.16)) return;
+  const color = b.rng.weighted(OUTLINE_COLORS);
+  lightOutline(b.glow, 0, 0, 0.8, h + 0.4, w / 2, d / 2, color, b.rng.chance(0.5) ? [0.5] : [], 0.3);
+  b.mirror({ x: 0, y: h * 0.7, z: d / 2, width: 0.9, color, strength: 0.9, always: true });
 }
 
 export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
   const body = new Shape();
-  const b: Builder = { body, glow, rng, records: [], windowLights: [], pitchScale: 1 };
+  const windowLights: WindowLight[] = [];
+  const b: Builder = {
+    body,
+    glow,
+    rng,
+    records: [],
+    windowLights,
+    originX: 0,
+    originZ: 0,
+    pitchScale: 1,
+    mirror(light) {
+      const p = new THREE.Vector3(light.x, light.y, light.z);
+      if (glow.placement) p.applyMatrix4(glow.placement);
+      windowLights.push({ ...light, x: p.x, y: p.y, z: p.z });
+    },
+  };
 
-  for (const landmark of LANDMARKS) b.records.push(landmark.build(b, landmark.x, LANDMARK_Z));
-  b.records.push(observationWheel(b));
+  for (const landmark of LANDMARKS) {
+    placeOnShore(b, landmark.x, LANDMARK_INLAND);
+    const record = landmark.build(b, 0, 0);
+    b.records.push({ ...record, x: b.originX, z: b.originZ });
+  }
+  placeOnShore(b, PLACEMENT.wheel.x, PLACEMENT.wheel.inland);
+  const wheel = observationWheel(b);
+  b.records.push({ ...wheel, x: b.originX, z: b.originZ });
 
   ROWS.forEach((row, index) => {
-    b.pitchScale = index >= COARSE_FROM_ROW ? 1.45 : 1;
+    b.pitchScale = index >= COARSE_FROM_ROW ? 1.75 : 1;
+    // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
     let x = -row.reach;
     while (x < row.reach) {
       const w = rng.range(row.width[0], row.width[1]);
       const d = rng.range(row.depth[0], row.depth[1]);
-      const cx = x + w / 2;
-      x += w + rng.range(row.gap[0], row.gap[1]);
+      const cx = ISLAND_SHORE.advance(x, w / 2);
+      x = ISLAND_SHORE.advance(x, w + rng.range(row.gap[0], row.gap[1]));
 
       // Landmarks stand in their own row, so that row must leave their footprint free.
       if (index === LANDMARK_ROW && LANDMARKS.some((l) => Math.abs(cx - l.x) < l.reserve + w / 2)) continue;
       // The Observation Wheel stands in front of the front row.
-      const wheel = PLACEMENT.wheel;
-      if (index === 0 && Math.abs(cx - wheel.x) < 11 + w / 2) continue;
+      if (index === 0 && Math.abs(cx - PLACEMENT.wheel.x) < 12 + w / 2) continue;
 
       let kind = rng.weighted(row.mix);
-      // The rows in front of the landmarks stay lower near them, so the landmarks stay visible.
+      // The rows in front of the landmarks stay low near them, so the landmarks stay visible.
       if (index < LANDMARK_ROW && LANDMARKS.some((l) => Math.abs(cx - l.x) < 15)) kind = "low";
       // Far from the middle there are fewer towers.
-      if (Math.abs(cx) > 200 && kind === "tower") kind = "high";
-      if (Math.abs(cx) > 270 && kind === "high") kind = "mid";
+      if (Math.abs(cx - 20) > 210 && kind === "tower") kind = "high";
+      if (Math.abs(cx - 20) > 280 && kind === "high") kind = "mid";
       const h = heightFor(kind, cx, rng);
-      const z = row.z + rng.range(-0.8, 0.8);
-      const style = addGeneric(b, cx, z, w, d, kind, h);
-      // Only plain blocks take accents: the outline follows the whole footprint, which suits a box and nothing else.
-      if (style === "slab") accents(b, cx, z, w, d, h);
+      placeOnShore(b, cx, row.inland + rng.range(-0.8, 0.8));
+      const style = addGeneric(b, 0, 0, w, d, kind, h);
+      // Only plain blocks take outlines: the outline follows the whole footprint, which suits a box and nothing else.
+      if (style === "slab") accents(b, w, d, h);
     }
   });
 
-  return { body, records: b.records, windowLights: b.windowLights };
+  buildKowloonFront(b);
+
+  body.placement = null;
+  glow.placement = null;
+  return { body, records: b.records, windowLights };
+}
+
+/**
+ * Low and mid-rise buildings along both flanks of the Kowloon peninsula, behind the promenade. The tip is left
+ * open for the plaza, the clock tower and the tree. They are not mirrored in the water (the camera is on their
+ * side, so their reflections fall on land) and they are not counted in the Island's proportions.
+ */
+function buildKowloonFront(b: Builder): void {
+  const lights = b.windowLights.length;
+  const records = b.records.length;
+  b.pitchScale = 1.75;
+  for (const inland of [38]) {
+    let x = -300;
+    while (x < 300) {
+      const w = b.rng.range(6, 10);
+      const d = b.rng.range(6, 8.5);
+      const cx = KOWLOON_SHORE.advance(x, w / 2);
+      x = KOWLOON_SHORE.advance(x, w + b.rng.range(0.4, 1.6));
+      if (Math.abs(cx - PLACES.tree.x + 12) < 72) continue;
+      const kind = b.rng.weighted([
+        { value: "low" as const, weight: 40 },
+        { value: "mid" as const, weight: 46 },
+        { value: "high" as const, weight: 14 },
+      ]);
+      const h = kind === "high" ? b.rng.range(17, 24) : heightFor(kind, 0, b.rng);
+      placeOnShore(b, cx, inland + b.rng.range(-0.8, 0.8), KOWLOON_SHORE);
+      addGeneric(b, 0, 0, w, d, kind, h);
+    }
+  }
+  b.windowLights.length = lights;
+  b.records.length = records;
 }
 
 // --- The far shore itself ------------------------------------------------------------------
@@ -378,36 +435,41 @@ export interface FarShoreLight {
   readonly color: number;
 }
 
-/** Ground behind the skyline, the quay wall at the water's edge, and a string of waterfront lamps. */
+/**
+ * Ground behind the skyline, the quay wall and kerb at the water's edge, and a string of waterfront lamps.
+ * All of it follows the Island shore curve.
+ */
 export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lights: FarShoreLight[] } {
   const ground = new Shape();
-  // The ground ends under the hills. From a high camera a longer slab would show its far edge above the Peak.
-  const depth = 108;
-  const top = WORLD.groundY;
-  ground.add(prim.box(WORLD.halfWidth * 2, 4, depth), COLORS.land, {
-    x: 0,
-    y: top - 2 - 0.02,
-    z: WORLD.farShoreZ - depth / 2,
-  });
-  // The quay edge: a thin lighter band that draws the shoreline.
-  ground.add(prim.box(WORLD.halfWidth * 2, 0.2, 1.4), COLORS.quay, {
-    x: 0,
-    y: top + 0.01,
-    z: WORLD.farShoreZ - 0.7,
-  });
-  ground.add(prim.box(WORLD.halfWidth * 2, 2.4, 0.3), COLORS.quay, {
-    x: 0,
-    y: top - 1.2,
-    z: WORLD.farShoreZ + 0.05,
-  });
+  const up = new THREE.Vector3(0, 1, 0);
+  const xs = shoreSamples();
+  const edge = (inland: number, y: number): THREE.Vector3[] =>
+    xs.map((x) => {
+      const p = ISLAND_SHORE.pointInland(x, inland);
+      return new THREE.Vector3(p.x, y, p.z);
+    });
+
+  // Land: from the water's edge back to well behind the hills.
+  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(100, WORLD.groundY), up), COLORS.land);
+  // Quay wall facing the water, and a raised kerb along the top of it.
+  const toWater = new THREE.Vector3(0, 0, 1);
+  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY - 2.4), toWater), COLORS.quay);
+  ground.add(stripGeometry(edge(0, WORLD.groundY + 0.25), edge(1.1, WORLD.groundY + 0.25), up), COLORS.quay);
+  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.quay);
 
   const lights: FarShoreLight[] = [];
-  const z = WORLD.farShoreZ - 2.6;
-  for (let x = -300; x <= 300; x += rng.range(4.5, 7)) {
-    const color = rng.chance(0.82) ? 0xf2c46a : rng.chance(0.5) ? 0xe2584a : 0x5fd39a;
-    const y = top + 1.4;
-    glow.diamond(x, y, z, 0.28, color, 0.9);
-    lights.push({ x, y, z, color });
+  let x = -300;
+  while (x <= 300) {
+    const p = ISLAND_SHORE.pointInland(x, 2.6);
+    const color = rng.weighted([
+      { value: 0xffe6a8, weight: 80 },
+      { value: 0xe0463c, weight: 10 },
+      { value: 0x3fd36a, weight: 10 },
+    ]);
+    const y = WORLD.groundY + 1.4;
+    glow.diamond(p.x, y, p.z, 0.28, color, 0.9);
+    lights.push({ x: p.x, y, z: p.z, color });
+    x = ISLAND_SHORE.advance(x, rng.range(4.5, 7));
   }
   return { ground, lights };
 }

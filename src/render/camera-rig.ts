@@ -23,7 +23,8 @@ export class CameraRig {
     c.enableDamping = true;
     c.dampingFactor = 0.09;
     c.rotateSpeed = 0.55;
-    c.zoomSpeed = 0.9;
+    // One wheel notch (100 units) zooms by about 12%, so the whole range takes about a dozen notches.
+    c.zoomSpeed = 2.2;
     c.panSpeed = 0.8;
     // Panning slides over the ground plane, not up and down the screen.
     c.screenSpacePanning = false;

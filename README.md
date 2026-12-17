@@ -2,7 +2,7 @@
 
 A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It is made with TypeScript, Three.js and Vite, and uses no image, model or font files.
 
-Session 1 is the static scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. On the near shore are the cream clock tower, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is deep blue-green and the interface is dim on purpose.
+Session 1 is the static scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. The shores are curves: the Kowloon peninsula juts into the harbour at Tsim Sha Tsui and the Island shore arcs across at an angle, so the water is narrowest in the middle and opens up at both ends. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. On the near shore are the cream clock tower, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is deep blue-green and the interface is dim on purpose.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 | --- | --- |
 | Look around | Left-drag |
 | Pan (limited) | Right-drag |
-| Zoom | Mouse wheel |
+| Zoom | Mouse wheel (about 12% a notch) |
 
 The camera cannot go under the water.
 
@@ -30,6 +30,7 @@ With the dev server running, open the browser console and run:
 ```
 harbour.proportions()   // tree vs buildings, with the measured heights
 harbour.framing()      // both shores in frame? water share, tree and Two IFC on screen
+harbour.shores()       // width of the harbour along its length, how much each shore bends
 harbour.stats()         // draw calls and triangles
 ```
 

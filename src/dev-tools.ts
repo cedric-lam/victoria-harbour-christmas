@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { PLACEMENT, WORLD } from "./render/config";
+import { WORLD } from "./render/config";
+import { ISLAND_SHORE, KOWLOON_SHORE, PLACES } from "./render/shore";
 import type { HarbourRenderer } from "./render/harbour-renderer";
 import { checkProportions } from "./render/proportions";
 
@@ -52,25 +53,30 @@ export function createDevTools(renderer: HarbourRenderer) {
       };
       const inside = (p: { x: number; y: number }, margin = 0): boolean =>
         p.x >= margin && p.x <= 100 - margin && p.y >= margin && p.y <= 100 - margin;
+      // The shores are curves, so the water share is measured down a vertical line of the screen at several x.
       const column = (x: number) => {
-        const far = at(x, WORLD.waterY, WORLD.farShoreZ).y;
-        const near = at(x, WORLD.waterY, WORLD.nearShoreZ).y;
-        return { x, farShorePct: far, nearQuayPct: near, waterSharePct: +(near - far).toFixed(1) };
+        const far = at(x, WORLD.waterY, ISLAND_SHORE.zAt(x)).y;
+        const near = at(x, WORLD.waterY, KOWLOON_SHORE.zAt(x)).y;
+        return { x, farShorePct: far, nearShorePct: near, waterSharePct: +(near - far).toFixed(1) };
       };
       const m = renderer.harbour.metrics;
       const parts = renderer.harbour.parts;
       const treePos = parts.tree.group.position;
-      const clock = PLACEMENT.clockTower;
+      const clock = PLACES.clockTower;
       const ferry = parts.ferry.root.position;
       const ifc = m.buildings.find((b) => b.name === "Two IFC")!;
       const anchors = {
-        "near quay (middle)": at(0, WORLD.waterY, WORLD.nearShoreZ),
+        "Kowloon tip (water's edge)": at(14, WORLD.waterY, KOWLOON_SHORE.zAt(14)),
         "tree base": at(treePos.x, 0, treePos.z),
         "tree top": at(treePos.x, m.treeHeight, treePos.z),
         "clock tower base": at(clock.x, 0, clock.z),
         "clock tower top": at(clock.x, m.clockTowerHeight, clock.z),
         "ferry": at(ferry.x, 0, ferry.z),
-        "far shoreline (middle)": at(0, WORLD.waterY, WORLD.farShoreZ),
+        "Island shore (centre)": at(36, WORLD.waterY, ISLAND_SHORE.zAt(36)),
+        "Island shore (left)": at(-110, WORLD.waterY, ISLAND_SHORE.zAt(-110)),
+        "Island shore (right)": at(110, WORLD.waterY, ISLAND_SHORE.zAt(110)),
+        "Kowloon shore (left)": at(-110, WORLD.waterY, KOWLOON_SHORE.zAt(-110)),
+        "Kowloon shore (right)": at(110, WORLD.waterY, KOWLOON_SHORE.zAt(110)),
         "Two IFC base": at(ifc.x, 0, ifc.z),
         "Two IFC top": at(ifc.x, ifc.height, ifc.z),
         "Victoria Peak summit": at(m.summit.x, m.summit.y, m.summit.z),
@@ -89,6 +95,40 @@ export function createDevTools(renderer: HarbourRenderer) {
         treeVsTwoIfc: +(treeH / ifcH).toFixed(3),
         canvasPx: size,
       };
+    },
+
+    /**
+     * Measures the two shorelines: z of each at several x, the width of the harbour between them, where it is
+     * narrowest, and how much each shore bends. A straight channel has a constant width and constant slopes.
+     */
+    shores() {
+      const xs = [-300, -250, -200, -150, -100, -50, 0, 36, 50, 100, 150, 200, 250, 300];
+      const rows = xs.map((x) => {
+        const far = ISLAND_SHORE.zAt(x);
+        const near = KOWLOON_SHORE.zAt(x);
+        return {
+          x,
+          islandZ: +far.toFixed(1),
+          kowloonZ: +near.toFixed(1),
+          width: +(near - far).toFixed(1),
+          islandSlopeDeg: +((Math.atan(ISLAND_SHORE.slopeAt(x)) * 180) / Math.PI).toFixed(1),
+          kowloonSlopeDeg: +((Math.atan(KOWLOON_SHORE.slopeAt(x)) * 180) / Math.PI).toFixed(1),
+        };
+      });
+      const narrowest = rows.reduce((a, b) => (b.width < a.width ? b : a));
+      const widths = rows.map((r) => r.width);
+      const range = (k: "islandSlopeDeg" | "kowloonSlopeDeg"): number =>
+        Math.max(...rows.map((r) => r[k])) - Math.min(...rows.map((r) => r[k]));
+      const summary = {
+        narrowest: { x: narrowest.x, width: narrowest.width },
+        widthAtEnds: { left: rows[0]!.width, right: rows[rows.length - 1]!.width },
+        endsOverNarrowest: +(Math.min(rows[0]!.width, rows[rows.length - 1]!.width) / narrowest.width).toFixed(2),
+        widthRange: [Math.min(...widths), Math.max(...widths)],
+        islandSlopeRangeDeg: +range("islandSlopeDeg").toFixed(1),
+        kowloonSlopeRangeDeg: +range("kowloonSlopeDeg").toFixed(1),
+      };
+      console.table(rows);
+      return { summary, rows };
     },
 
     view(azimuthDeg: number, elevationDeg: number, zoom = 1) {
@@ -132,7 +172,8 @@ export function createDevTools(renderer: HarbourRenderer) {
         [
           "harbour.proportions()       tree vs buildings checks",
           "harbour.stats()             draw calls and triangles",
-          "harbour.framing()          shores, tree and towers as a share of the frame",
+          "harbour.framing()          both shores in frame? water share, tree and Two IFC on screen",
+          "harbour.shores()           width of the harbour along its length, and how much each shore bends",
           "harbour.view(az, el, zoom)  set camera angle (degrees)",
           "harbour.limits()            check the camera limits",
         ].join("\n"),

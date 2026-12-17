@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Builder, BuildingRecord } from "./building-kit";
-import { COLORS, PLACEMENT, SIZES, SYMPHONY_COLORS } from "./config";
+import { COLORS, SIZES } from "./config";
 import { addFacadeWindows, boxFaces, randomStyle, type Face } from "./facade";
 import { prim, triPrismGeometry } from "./geometry";
 import { litEdge, litRing } from "./outline";
@@ -9,8 +9,8 @@ const SQRT2 = Math.SQRT2;
 const SQRT3 = Math.sqrt(3);
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
-/** Pale blue-white for the Bank of China's braces and the wheel's spokes. */
-const PALE = 0xcfeee6;
+/** White for the Bank of China's braces and the wheel's spokes, gold for crowns. */
+const WHITE = 0xfff0d0;
 const GOLD = 0xf2c46a;
 
 // --- Two IFC ---------------------------------------------------------------------------------
@@ -90,7 +90,7 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
   litEdge(b.glow, v(x + baseHalf + 0.1, podiumH, z + baseHalf + 0.1), v(x + shaftTopHalf + 0.1, shaftTop, z + shaftTopHalf + 0.1), 0.24, 0xf2d48a, 0.7);
 
   // The gold crown is mirrored in the water.
-  b.windowLights.push({ x, y: 74, z: z + 3, width: 1.6, color: GOLD, strength: 1.2, always: true });
+  b.mirror({ x, y: 74, z: z + 3, width: 1.6, color: GOLD, strength: 1.2, always: true });
 
   return { kind: "landmark", name: "Two IFC", x, z, halfWidth: 8, height: top };
 }
@@ -103,11 +103,11 @@ export function oneIfc(b: Builder, x: number, z: number): BuildingRecord {
   b.body.add(prim.box(half * 2 + 0.4, 0.4, half * 2 + 0.4), COLORS.buildingTop, { x, y: height + 0.2, z });
   b.body.add(prim.box(half * 1.2, 2.2, half * 1.2), COLORS.buildingTop, { x, y: height + 0.4 + 1.1, z });
   const top = height + 2.6;
-  const style = randomStyle(b.rng, { lit: 0.72, floorOn: 0.9, bands: false, tint: 0xa8e0d0 });
+  const style = randomStyle(b.rng, { lit: 0.72, floorOn: 0.9, bands: false, tint: 0xfff2d0 });
   for (const face of boxFaces(x, z, 0.8, height - 0.3, half, half)) {
     addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
   }
-  litRing(b.glow, x, z, height + 0.2, half + 0.2, SYMPHONY_COLORS[0], 0.3);
+  litRing(b.glow, x, z, height + 0.2, half + 0.2, GOLD, 0.3);
   b.glow.gem(x, top + 0.3, z, 0.3, 0xe0463c);
   return { kind: "landmark", name: "One IFC", x, z, halfWidth: half, height: top + 0.3 };
 }
@@ -144,7 +144,7 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
   }
 
   // A few windows, fewer than elsewhere so the braces can be seen.
-  const style = randomStyle(b.rng, { lit: 0.38, floorOn: 0.85, bands: false, tint: 0xa8e0d0 });
+  const style = randomStyle(b.rng, { lit: 0.38, floorOn: 0.85, bands: false, tint: 0xfff2d0 });
   const walls: [Face, number][] = [
     [boxFaces(x, z, 0.8, hFront - 0.3, w, w)[0]!, hFront],
     [boxFaces(x, z, 0.8, hRight - 0.3, w, w)[1]!, hRight],
@@ -154,7 +154,7 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
 
   // X-braces: in every 10 units of height, a pair of lit diagonals across the wall.
   const off = 0.1;
-  const brace = (a: THREE.Vector3, c: THREE.Vector3): void => litEdge(b.glow, a, c, 0.3, PALE, 0.8);
+  const brace = (a: THREE.Vector3, c: THREE.Vector3): void => litEdge(b.glow, a, c, 0.3, WHITE, 0.8);
   const crossWall = (h: number, point: (t: number, y: number) => THREE.Vector3): void => {
     const sections = Math.max(2, Math.round(h / 10));
     const step = (h - 1) / sections;
@@ -163,7 +163,7 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
       const y1 = y0 + step;
       brace(point(-1, y0), point(1, y1));
       brace(point(1, y0), point(-1, y1));
-      litEdge(b.glow, point(-1, y1), point(1, y1), 0.26, PALE, 0.7);
+      litEdge(b.glow, point(-1, y1), point(1, y1), 0.26, WHITE, 0.7);
     }
   };
   crossWall(hFront, (t, y) => v(x + t * w, y, z + w + off));
@@ -171,8 +171,8 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
   crossWall(hLeft, (t, y) => v(x - w - off, y, z + t * w));
 
   // Lit vertical edges at the corners of the square.
-  litEdge(b.glow, v(x + w + off, 1, z + w + off), v(x + w + off, Math.min(hFront, hRight), z + w + off), 0.3, PALE, 0.85);
-  litEdge(b.glow, v(x - w - off, 1, z + w + off), v(x - w - off, Math.min(hFront, hLeft), z + w + off), 0.3, PALE, 0.85);
+  litEdge(b.glow, v(x + w + off, 1, z + w + off), v(x + w + off, Math.min(hFront, hRight), z + w + off), 0.3, WHITE, 0.85);
+  litEdge(b.glow, v(x - w - off, 1, z + w + off), v(x - w - off, Math.min(hFront, hLeft), z + w + off), 0.3, WHITE, 0.85);
 
   return { kind: "landmark", name: "Bank of China Tower", x, z, halfWidth: w + 1.5, height: hBack + 6 };
 }
@@ -234,7 +234,7 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
   b.body.add(prim.cyl(0.06, 0.16, total - 49, 4), COLORS.metal, { x, y: 49 + (total - 49) / 2, z });
   b.glow.gem(x, total, z, 0.35, 0xe0463c);
 
-  const style = randomStyle(b.rng, { lit: 0.68, floorOn: 0.9, bands: false, tint: 0xa8e0d0 });
+  const style = randomStyle(b.rng, { lit: 0.68, floorOn: 0.9, bands: false, tint: 0xfff2d0 });
   const walls: [readonly [number, number], readonly [number, number]][] = [
     [b0, b1],
     [b1, b2],
@@ -258,19 +258,19 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
       litEdge(b.glow, v(p[0], y, p[1]), v(q[0], y, q[1]), 0.34, color, 1);
     }
   };
-  ring(1, shaftTop, SYMPHONY_COLORS[2]);
-  ring(0.8, 40, SYMPHONY_COLORS[1]);
-  ring(0.58, 43, SYMPHONY_COLORS[0]);
+  ring(1, shaftTop, GOLD);
+  ring(0.8, 40, WHITE);
+  ring(0.58, 43, GOLD);
   // Corner lines of the roof pyramid.
   for (const p of [b0, b1, b2]) {
     const px = x + (p[0] - x) * 0.4;
     const pz = z + (p[1] - z) * 0.4;
-    litEdge(b.glow, v(p[0], shaftTop, p[1]), v(px, 49, pz), 0.24, PALE, 0.8);
+    litEdge(b.glow, v(p[0], shaftTop, p[1]), v(px, 49, pz), 0.24, WHITE, 0.8);
   }
 
-  // The coloured crown is mirrored in the water: pink and green.
-  b.windowLights.push({ x, y: 40, z: z + r / 2, width: 1.4, color: SYMPHONY_COLORS[1], strength: 1.2, always: true });
-  b.windowLights.push({ x: x + 2, y: 43, z: z + r / 2, width: 1.0, color: SYMPHONY_COLORS[0], strength: 1.0, always: true });
+  // The lit crown is mirrored in the water.
+  b.mirror({ x, y: 40, z: z + r / 2, width: 1.4, color: WHITE, strength: 1.1, always: true });
+  b.mirror({ x: x + 2, y: 43, z: z + r / 2, width: 1.0, color: GOLD, strength: 1.0, always: true });
 
   return { kind: "landmark", name: "Central Plaza", x, z, halfWidth: side / 2, height: total };
 }
@@ -282,10 +282,11 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
  * stands on the Central waterfront in front of the buildings.
  */
 export function observationWheel(b: Builder): BuildingRecord {
-  const { x, z } = PLACEMENT.wheel;
+  const x = 0;
+  const z = 0;
   const radius = 8;
   const hubY = radius + 2.2;
-  const rimColor = 0x7fe6e0;
+  const rimColor = WHITE;
   const segments = 28;
 
   // A low pier and two legs that meet at the hub.
@@ -324,10 +325,10 @@ export function observationWheel(b: Builder): BuildingRecord {
   const cabins = 14;
   for (let i = 0; i < cabins; i++) {
     const p = point((i / cabins) * segments + 0.5, radius + 0.55);
-    b.glow.diamond(p.x, p.y, p.z + 0.2, 0.5, i % 3 === 0 ? GOLD : 0xcfeee6, 0.95);
+    b.glow.diamond(p.x, p.y, p.z + 0.2, 0.5, i % 3 === 0 ? GOLD : WHITE, 0.95);
     // The water mirrors the lowest cabins.
     if (p.y < hubY + 1) {
-      b.windowLights.push({ x: p.x, y: p.y, z: p.z, width: 0.9, color: GOLD, strength: 0.8 });
+      b.mirror({ x: p.x, y: p.y, z: p.z, width: 0.9, color: GOLD, strength: 0.8 });
     }
   }
   b.glow.gem(x, hubY + radius + 1.2, z, 0.3, 0xe0463c);

@@ -31,6 +31,7 @@
   - [x] 8.3 `harbour.proportions()` all PASS
   - [x] 8.4 Screenshots at default view and camera limits; found and fixed the roof placement bug and the missing ground at the screen edge
   - [x] 8.7 Review round 2 (reference photo): high oblique aerial view with both shores in frame (`harbour.framing()` checks this), five dense rows, Two IFC 86 vs next tallest 52, haze, orange windows, neon caps, pink and orange glints, tree halo
+  - [x] 8.8 Review round 3: curved shorelines (`shore.ts`) with the water, land, promenade, buildings and hills built from them; Kowloon peninsula and Island arc; Kowloon low-rise and hills; natural night palette; wheel zoom fixed (root cause: draw-on-demand lost the controls' own update) and measured with real wheel events; `harbour.shores()`; perspective camera measured and not adopted
   - [x] 8.6 Review round 1: harbour widened from 92 to 225 units and the camera lowered (water share 47%); Hong Kong landmarks (`landmarks.ts`, `outline.ts`): Two IFC, One IFC, Bank of China, Central Plaza, Observation Wheel, coloured outlines, Victoria Peak, cream clock tower; `harbour.framing()`
   - [ ] 8.5 User checks smoothness and look on the Surface Laptop 4 (cannot be done in the sandbox)
   - _Requirements: R1 to R9, Acceptance test_
