@@ -1,21 +1,12 @@
-import * as THREE from "three";
-import { COLORS, SIZES, WORLD } from "./config";
+import { COLORS, PLACEMENT, SIZES, SYMPHONY_COLORS, WORLD } from "./config";
 import { addFacadeWindows, boxFaces, randomStyle, type Face, type WindowLight } from "./facade";
 import { gableGeometry, prim, Shape, type VertexBatch } from "./geometry";
+import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
+import { bankOfChina, centralPlaza, observationWheel, oneIfc, twoIfc } from "./landmarks";
+import { lightOutline } from "./outline";
 import type { Rng } from "./rng";
 
-export type BuildingKind = "low" | "mid" | "high" | "tower" | "landmark";
-
-/** What the proportion check needs to know about each building. Heights are measured from the geometry. */
-export interface BuildingRecord {
-  readonly kind: BuildingKind;
-  readonly name: string;
-  readonly x: number;
-  readonly z: number;
-  readonly halfWidth: number;
-  /** Height of the highest point, including roof structures, spires and masts. */
-  readonly height: number;
-}
+export type { BuildingKind, BuildingRecord } from "./building-kit";
 
 export interface Skyline {
   readonly body: Shape;
@@ -37,7 +28,7 @@ interface Row {
 
 const ROWS: readonly Row[] = [
   {
-    z: -71,
+    z: -196,
     depth: [7, 10],
     width: [6, 11],
     gap: [0.4, 2],
@@ -49,7 +40,7 @@ const ROWS: readonly Row[] = [
     reach: 330,
   },
   {
-    z: -85,
+    z: -211,
     depth: [8, 12],
     width: [7, 12],
     gap: [0.3, 3],
@@ -61,7 +52,7 @@ const ROWS: readonly Row[] = [
     reach: 250,
   },
   {
-    z: -100,
+    z: -228,
     depth: [9, 12],
     width: [7, 13],
     gap: [0.5, 4],
@@ -74,14 +65,9 @@ const ROWS: readonly Row[] = [
   },
 ];
 
-/** Landmarks stand in the second row so the front row of lower buildings does not hide them. */
-const LANDMARK_Z = -83;
-
-const SQRT2 = Math.SQRT2;
-
 function heightFor(kind: BuildingKind, x: number, rng: Rng): number {
   // Buildings are taller towards the middle of the skyline and fall away towards both ends.
-  const envelope = Math.exp(-Math.pow(x / 170, 2));
+  const envelope = Math.exp(-Math.pow((x + 10) / 150, 2));
   const scale = 0.55 + 0.45 * envelope;
   switch (kind) {
     case "low":
@@ -91,7 +77,7 @@ function heightFor(kind: BuildingKind, x: number, rng: Rng): number {
     case "high":
       return rng.range(SIZES.midRise.max + 0.5, SIZES.skylineTowerMin - 1) * Math.max(scale, 0.8);
     case "tower":
-      return rng.range(SIZES.skylineTowerMin, 40) * scale;
+      return rng.range(SIZES.skylineTowerMin, 42) * scale;
     default:
       return 0;
   }
@@ -103,14 +89,6 @@ export function classify(height: number): BuildingKind {
   if (height > SIZES.midRise.max) return "high";
   if (height >= SIZES.midRise.min) return "mid";
   return "low";
-}
-
-interface Builder {
-  readonly body: Shape;
-  readonly glow: VertexBatch;
-  readonly rng: Rng;
-  readonly records: BuildingRecord[];
-  readonly windowLights: WindowLight[];
 }
 
 function tone(rng: Rng): number {
@@ -241,7 +219,15 @@ function pickStyle(kind: BuildingKind, rng: Rng): "slab" | "setback" | "podium" 
   }
 }
 
-function addGeneric(b: Builder, x: number, z: number, w: number, d: number, kind: BuildingKind, h: number): void {
+function addGeneric(
+  b: Builder,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  kind: BuildingKind,
+  h: number,
+): "slab" | "setback" | "podium" | "gabled" {
   const style = pickStyle(kind, b.rng);
   let top: number;
   switch (style) {
@@ -258,140 +244,41 @@ function addGeneric(b: Builder, x: number, z: number, w: number, d: number, kind
       top = slab(b, x, z, w, d, h, kind === "tower" || kind === "high");
   }
   b.records.push({ kind: classify(h), name: `${style} ${kind}`, x, z, halfWidth: w / 2, height: top });
+  return style;
 }
 
-// --- Landmarks -----------------------------------------------------------------------------
+// --- The Island skyline --------------------------------------------------------------------
 
-/** A tall tower that narrows as it rises, topped by a short crown and a spire. */
-function taperedTower(b: Builder, x: number, z: number): BuildingRecord {
-  const baseHalf = 5.4;
-  const topHalf = 2.5;
-  const podiumH = 5;
-  const shaftTop = 34;
-  b.body.add(prim.box(baseHalf * 2 + 4, podiumH, baseHalf * 2 + 2), COLORS.landmark, { x, y: podiumH / 2, z });
-  b.body.add(prim.box(baseHalf * 2 + 4.3, 0.35, baseHalf * 2 + 2.3), COLORS.buildingTop, { x, y: podiumH + 0.17, z });
-  b.body.add(prim.cyl(topHalf * SQRT2, baseHalf * SQRT2, shaftTop - podiumH, 4), COLORS.landmark, {
-    x,
-    y: podiumH + (shaftTop - podiumH) / 2,
-    z,
-    ry: Math.PI / 4,
-  });
-  // Crown: a narrow block, then a tapering cap and a spire.
-  b.body.add(prim.box(topHalf * 2.1, 3.2, topHalf * 2.1), COLORS.buildingTop, { x, y: shaftTop + 1.6, z });
-  b.body.add(prim.cone(topHalf * 0.95, 4.5, 4), COLORS.landmark, { x, y: shaftTop + 3.2 + 2.25, z, ry: Math.PI / 4 });
-  const spireBase = shaftTop + 3.2 + 4.5;
-  b.body.add(prim.cone(0.4, 8, 4), COLORS.metal, { x, y: spireBase + 4, z, ry: Math.PI / 4 });
-  b.glow.gem(x, spireBase + 8, z, 0.4, 0xe0463c);
-
-  const style = randomStyle(b.rng, { lit: 0.72, floorOn: 0.9, bands: false, tint: 0xf2c46a });
-  for (const face of boxFaces(x, z, podiumH + 0.5, shaftTop - 0.3, baseHalf - 0.05, baseHalf - 0.05, topHalf - 0.05, topHalf - 0.05)) {
-    addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
-  }
-  for (const face of boxFaces(x, z, 0.8, podiumH - 0.3, baseHalf + 2, baseHalf + 1)) {
-    addFacadeWindows(b.glow, face, { ...style, bands: true }, b.rng, b.windowLights);
-  }
-  // A lit line up each corner of the crown makes the top read as a lantern.
-  return {
-    kind: "landmark",
-    name: "Tapered tower",
-    x,
-    z,
-    halfWidth: baseHalf + 2,
-    height: spireBase + 8,
-  };
-}
-
-/** A square tower under a steep four-sided pyramid roof with a mast, so it reads as a triangle. */
-function triangularRoofTower(b: Builder, x: number, z: number): BuildingRecord {
-  const half = 4.7;
-  const shaftTop = 26;
-  b.body.add(prim.box(half * 2, shaftTop, half * 2), COLORS.landmark, { x, y: shaftTop / 2, z });
-  b.body.add(prim.box(half * 2 + 0.7, 0.6, half * 2 + 0.7), COLORS.buildingTop, { x, y: shaftTop + 0.3, z });
-  const roofH = 11;
-  b.body.add(prim.cone(half * SQRT2 * 1.02, roofH, 4), COLORS.roofMetal, {
-    x,
-    y: shaftTop + 0.6 + roofH / 2,
-    z,
-    ry: Math.PI / 4,
-  });
-  const mastBase = shaftTop + 0.6 + roofH;
-  b.body.add(prim.cyl(0.08, 0.2, 6, 4), COLORS.metal, { x, y: mastBase + 3, z });
-  b.glow.gem(x, mastBase + 6, z, 0.4, 0xe0463c);
-
-  const style = randomStyle(b.rng, { lit: 0.7, floorOn: 0.9, bands: false, tint: 0xa8e0d0 });
-  for (const face of boxFaces(x, z, 0.8, shaftTop - 0.3, half - 0.05, half - 0.05)) {
-    addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
-  }
-  // Lit edge along the foot of the roof.
-  const y = shaftTop + 0.62;
-  const edge = half + 0.34;
-  const corners = [
-    new THREE.Vector3(x - edge, y, z + edge),
-    new THREE.Vector3(x + edge, y, z + edge),
-    new THREE.Vector3(x + edge, y, z - edge),
-    new THREE.Vector3(x - edge, y, z - edge),
-  ];
-  for (let i = 0; i < 4; i++) {
-    const p = corners[i]!;
-    const q = corners[(i + 1) % 4]!;
-    const lift = new THREE.Vector3(0, 0.22, 0);
-    b.glow.quad(p, q, q.clone().add(lift), p.clone().add(lift), 0xa8e0d0, [0.7, 0.7, 0.7, 0.7]);
-  }
-  return {
-    kind: "landmark",
-    name: "Triangular-roofed tower",
-    x,
-    z,
-    halfWidth: half,
-    height: mastBase + 6,
-  };
-}
-
-/** A stepped tower: three tiers, a lit crown and a mast. */
-function steppedTower(b: Builder, x: number, z: number): BuildingRecord {
-  const tiers: readonly { half: number; top: number }[] = [
-    { half: 5.4, top: 20 },
-    { half: 4.1, top: 27 },
-    { half: 2.9, top: 32 },
-  ];
-  const style = randomStyle(b.rng, { lit: 0.7, floorOn: 0.88, bands: false, tint: 0xf2c46a });
-  let y = 0;
-  for (const tier of tiers) {
-    const h = tier.top - y;
-    b.body.add(prim.box(tier.half * 2, h, tier.half * 2), COLORS.landmark, { x, y: y + h / 2, z });
-    b.body.add(prim.box(tier.half * 2 + 0.4, 0.4, tier.half * 2 + 0.4), COLORS.buildingTop, {
-      x,
-      y: tier.top + 0.2,
-      z,
-    });
-    for (const face of boxFaces(x, z, y + (y === 0 ? 0.8 : 0.4), tier.top - 0.3, tier.half - 0.05, tier.half - 0.05)) {
-      addFacadeWindows(b.glow, face, style, b.rng, b.windowLights);
-    }
-    y = tier.top + 0.4;
-  }
-  b.body.add(prim.cyl(0.08, 0.2, 6, 4), COLORS.metal, { x, y: y + 3, z });
-  b.glow.gem(x, y + 6, z, 0.4, 0xe0463c);
-  return { kind: "landmark", name: "Stepped tower", x, z, halfWidth: 5.4, height: y + 6 };
-}
-
-/** Where the landmarks stand. The x range each one reserves keeps ordinary buildings out of its way. */
+/**
+ * Where the landmarks stand, left to right as seen from Tsim Sha Tsui. `reserve` is half the width of
+ * ground each one needs, so ordinary buildings keep clear. They stand in the middle row, which is why
+ * the row in front of them stays low.
+ */
+const LANDMARK_Z = -213;
 const LANDMARKS: readonly {
   readonly x: number;
   readonly reserve: number;
   readonly build: (b: Builder, x: number, z: number) => BuildingRecord;
 }[] = [
-  { x: -44, reserve: 8.5, build: steppedTower },
-  { x: -14, reserve: 11, build: taperedTower },
-  { x: 18, reserve: 8, build: triangularRoofTower },
+  { x: -78, reserve: 10, build: oneIfc },
+  { x: -56, reserve: 12, build: twoIfc },
+  { x: 8, reserve: 9, build: bankOfChina },
+  { x: 40, reserve: 9, build: centralPlaza },
 ];
+
+/** Ordinary buildings that get a coloured outline, as at Christmas. Picked by a chance per tall building. */
+function maybeOutline(b: Builder, x: number, z: number, w: number, d: number, h: number): void {
+  if (h < 17 || !b.rng.chance(0.2)) return;
+  const color = b.rng.pick(SYMPHONY_COLORS);
+  lightOutline(b.glow, x, z, 0.8, h + 0.4, w / 2, d / 2, color, b.rng.chance(0.5) ? [0.5] : [], 0.3);
+}
 
 export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
   const body = new Shape();
   const b: Builder = { body, glow, rng, records: [], windowLights: [] };
 
-  for (const landmark of LANDMARKS) {
-    b.records.push(landmark.build(b, landmark.x, LANDMARK_Z));
-  }
+  for (const landmark of LANDMARKS) b.records.push(landmark.build(b, landmark.x, LANDMARK_Z));
+  b.records.push(observationWheel(b));
 
   ROWS.forEach((row, index) => {
     let x = -row.reach;
@@ -402,18 +289,22 @@ export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
       x += w + rng.range(row.gap[0], row.gap[1]);
 
       // Landmarks stand in the middle row, so that row must leave their footprint free.
-      // The rows in front and behind are clear of it in depth.
       if (index === 1 && LANDMARKS.some((l) => Math.abs(cx - l.x) < l.reserve + w / 2)) continue;
+      // The Observation Wheel stands in front of the front row.
+      const wheel = PLACEMENT.wheel;
+      if (index === 0 && Math.abs(cx - wheel.x) < 11 + w / 2) continue;
 
       let kind = rng.weighted(row.mix);
       // The front row stays low near the landmarks so they stay visible.
-      if (index === 0 && LANDMARKS.some((l) => Math.abs(cx - l.x) < 14) && kind === "high") kind = "mid";
+      if (index === 0 && LANDMARKS.some((l) => Math.abs(cx - l.x) < 16) && kind !== "low") kind = "mid";
       // Far from the middle there are fewer towers.
-      if (Math.abs(cx) > 190 && kind === "tower") kind = "high";
-      if (Math.abs(cx) > 260 && kind === "high") kind = "mid";
+      if (Math.abs(cx) > 200 && kind === "tower") kind = "high";
+      if (Math.abs(cx) > 270 && kind === "high") kind = "mid";
       const h = heightFor(kind, cx, rng);
       const jitterZ = rng.range(-1.5, 1.5);
-      addGeneric(b, cx, row.z + jitterZ, w, d, kind, h);
+      const style = addGeneric(b, cx, row.z + jitterZ, w, d, kind, h);
+      // Only plain blocks are outlined: the outline follows the whole footprint, which suits a box and nothing else.
+      if (style === "slab") maybeOutline(b, cx, row.z + jitterZ, w, d, h);
     }
   });
 
@@ -432,7 +323,7 @@ export interface FarShoreLight {
 /** Ground behind the skyline, the quay wall at the water's edge, and a string of waterfront lamps. */
 export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lights: FarShoreLight[] } {
   const ground = new Shape();
-  const depth = 120;
+  const depth = 150;
   const top = WORLD.groundY;
   ground.add(prim.box(WORLD.halfWidth * 2, 4, depth), COLORS.land, {
     x: 0,
@@ -452,7 +343,7 @@ export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lig
   });
 
   const lights: FarShoreLight[] = [];
-  const z = WORLD.farShoreZ - 2.2;
+  const z = WORLD.farShoreZ - 2.6;
   for (let x = -300; x <= 300; x += rng.range(4.5, 7)) {
     const color = rng.chance(0.82) ? 0xf2c46a : rng.chance(0.5) ? 0xe2584a : 0x5fd39a;
     const y = top + 1.4;

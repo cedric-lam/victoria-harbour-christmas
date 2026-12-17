@@ -1,3 +1,5 @@
+import * as THREE from "three";
+import { WORLD } from "./render/config";
 import type { HarbourRenderer } from "./render/harbour-renderer";
 import { checkProportions } from "./render/proportions";
 
@@ -6,6 +8,7 @@ import { checkProportions } from "./render/proportions";
  *
  *   harbour.proportions()        the tree-versus-buildings checks, with the measured numbers
  *   harbour.stats()              draw calls and triangles of the last frame
+ *   harbour.framing()            where the shores, tree and towers land on screen, as a share of the frame
  *   harbour.view(az, el, zoom)   put the camera at an angle (degrees) and redraw
  *   harbour.limits()             drive the camera to its extremes and report where it ended up
  *   harbour.help()               this list
@@ -30,6 +33,37 @@ export function createDevTools(renderer: HarbourRenderer) {
     stats() {
       redraw();
       return renderer.stats;
+    },
+
+    /**
+     * Projects real scene points through the real camera. Gives the water share (far shoreline to near
+     * quay, down the middle of the screen and at the sides), and the on-screen height of the tree and
+     * the tallest tower as a share of the frame height.
+     */
+    framing() {
+      const camera = renderer.rig.camera;
+      camera.updateMatrixWorld(true);
+      const project = (x: number, y: number, z: number): number => {
+        const p = new THREE.Vector3(x, y, z).project(camera);
+        return ((1 - p.y) / 2) * 100; // percent down from the top of the frame
+      };
+      const column = (x: number) => {
+        const far = project(x, WORLD.waterY, WORLD.farShoreZ);
+        const near = project(x, WORLD.waterY, WORLD.nearShoreZ);
+        return { x, farShorePct: +far.toFixed(1), nearQuayPct: +near.toFixed(1), waterSharePct: +(near - far).toFixed(1) };
+      };
+      const m = renderer.harbour.metrics;
+      const tree = renderer.harbour.parts.tree.group.position;
+      const tallest = [...m.buildings].sort((a, b) => b.height - a.height)[0]!;
+      const treeShare = project(tree.x, 0, tree.z) - project(tree.x, m.treeHeight, tree.z);
+      const towerShare = project(tallest.x, 0, tallest.z) - project(tallest.x, tallest.height, tallest.z);
+      return {
+        columns: [column(-100), column(0), column(100)],
+        treeHeightPct: +treeShare.toFixed(1),
+        tallestBuilding: tallest.name,
+        tallestBuildingHeightPct: +towerShare.toFixed(1),
+        treeVsTallest: +(treeShare / towerShare).toFixed(3),
+      };
     },
 
     view(azimuthDeg: number, elevationDeg: number, zoom = 1) {
@@ -73,6 +107,7 @@ export function createDevTools(renderer: HarbourRenderer) {
         [
           "harbour.proportions()       tree vs buildings checks",
           "harbour.stats()             draw calls and triangles",
+          "harbour.framing()          shores, tree and towers as a share of the frame",
           "harbour.view(az, el, zoom)  set camera angle (degrees)",
           "harbour.limits()            check the camera limits",
         ].join("\n"),

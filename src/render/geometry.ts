@@ -118,6 +118,35 @@ export function gableGeometry(width: number, height: number, depth: number): THR
 }
 
 /**
+ * A column with a right-angled triangular cross-section: its wide side is a wall of the building
+ * (`base` wide, facing +z) and its point is at the middle of the tower. Four of these, turned by 90
+ * degrees and given different heights, make the stepped top of the Bank of China Tower.
+ * It stands on y = 0 and its point is at x = 0, z = 0.
+ */
+export function triPrismGeometry(base: number, height: number): THREE.BufferGeometry {
+  const w = base / 2;
+  const h = height;
+  // prettier-ignore
+  const positions = new Float32Array([
+    // wall (+z)
+    -w, 0, w,   w, 0, w,   w, h, w,
+    -w, 0, w,   w, h, w,   -w, h, w,
+    // right slope
+    w, 0, w,   0, 0, 0,   0, h, 0,
+    w, 0, w,   0, h, 0,   w, h, w,
+    // left slope
+    0, 0, 0,   -w, 0, w,   -w, h, w,
+    0, 0, 0,   -w, h, w,   0, h, 0,
+    // top
+    -w, h, w,   w, h, w,   0, h, 0,
+  ]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
  * Collects coloured triangles with per-vertex colours. It is used for everything that glows
  * (lit windows, lamp bulbs, clock faces) and for the additive light on the water and ground.
  * Each batch becomes one mesh, so any number of quads costs one draw call.
@@ -189,6 +218,29 @@ export class VertexBatch {
       this.tri(centre, p1, p0, color, [brightness, 0, 0]);
     }
     return this;
+  }
+
+  /**
+   * A thin lit line from `a` to `b`. `side` is a unit vector across the line, in the plane of the
+   * surface the line lies on. Used for X-braces, roof outlines and coloured building edges.
+   */
+  strip(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    width: number,
+    side: THREE.Vector3,
+    color: number | THREE.Color,
+    brightness = 1,
+  ): this {
+    const h = side.clone().multiplyScalar(width / 2);
+    return this.quad(
+      a.clone().sub(h),
+      a.clone().add(h),
+      b.clone().add(h),
+      b.clone().sub(h),
+      color,
+      [brightness, brightness, brightness, brightness],
+    );
   }
 
   /** A small octahedron, used for the strings of lights on the hills. */

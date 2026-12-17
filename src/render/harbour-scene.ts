@@ -54,6 +54,9 @@ export class HarbourScene {
       // Fog would add its own colour to the glow. The streaks are all inside the harbour, so skip it.
       fog: false,
     });
+    // The clock tower is floodlit, so it carries a warm glow of its own. Without it the teal scene
+    // lights would turn its cream walls dark green.
+    const floodlit = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x8a7a48 });
     const water = new THREE.MeshPhongMaterial({
       vertexColors: true,
       specular: 0x1b4a52,
@@ -61,7 +64,7 @@ export class HarbourScene {
     });
     const treeLightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const starMaterial = new THREE.MeshBasicMaterial({ color: COLORS.treeStar });
-    this.disposables.push(lit, glowMaterial, additive, water, treeLightMaterial, starMaterial);
+    this.disposables.push(lit, floodlit, glowMaterial, additive, water, treeLightMaterial, starMaterial);
 
     // --- Lighting: a dim night. Cool moonlight from behind the skyline, a hint of fill from the camera side. ---
     const hemi = new THREE.HemisphereLight(LIGHTS.hemiSky, LIGHTS.hemiGround, LIGHTS.hemiIntensity);
@@ -91,6 +94,8 @@ export class HarbourScene {
       treeX: PLACEMENT.tree.x,
       treeZ: PLACEMENT.tree.z,
       treeColors,
+      clockX: PLACEMENT.clockTower.x,
+      clockZ: PLACEMENT.clockTower.z,
     });
 
     const make = (geometry: THREE.BufferGeometry, material: THREE.Material, name: string): THREE.Mesh => {
@@ -107,7 +112,7 @@ export class HarbourScene {
     const skylineMesh = make(skyline.body.build(), lit, "skyline");
     const hillsMesh = make(hills.geometry, lit, "hills");
     const promenadeMesh = make(promenade.body.build(), lit, "promenade");
-    const clockMesh = make(promenade.clockTower.build(), lit, "clock-tower");
+    const clockMesh = make(promenade.clockTower.build(), floodlit, "clock-tower");
     const glowMesh = make(glow.build(), glowMaterial, "glow");
 
     scene.add(

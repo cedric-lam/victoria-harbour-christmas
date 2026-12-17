@@ -30,40 +30,42 @@ interface LayerSpec {
 const LAYERS: readonly LayerSpec[] = [
   {
     name: "far hills",
-    zFront: -110,
-    zRidge: -128,
-    zBack: -152,
+    zFront: -250,
+    zRidge: -276,
+    zBack: -312,
     baseHeight: 8,
     peaks: [
-      { x: -58, height: 14, width: 62 },
-      { x: 52, height: 7, width: 48 },
-      { x: 150, height: 12, width: 70 },
-      { x: -190, height: 10, width: 62 },
-      { x: 265, height: 7, width: 55 },
+      // Victoria Peak: a single clear summit behind Central, with a shoulder either side.
+      { x: -40, height: 38, width: 30 },
+      { x: -95, height: 13, width: 46 },
+      { x: 30, height: 12, width: 50 },
+      { x: 170, height: 16, width: 70 },
+      { x: -215, height: 14, width: 60 },
+      { x: 290, height: 10, width: 60 },
     ],
     color: COLORS.hillFar,
-    colorTop: 0x145058,
+    colorTop: 0x1a5860,
     seed: 11,
-    contourStrings: 4,
-    roadStrings: 2,
+    contourStrings: 6,
+    roadStrings: 3,
   },
   {
     name: "near hills",
-    zFront: -106,
-    zRidge: -117,
-    zBack: -138,
+    zFront: -241,
+    zRidge: -257,
+    zBack: -286,
     baseHeight: 5,
     peaks: [
-      { x: -78, height: 11, width: 56 },
-      { x: 22, height: 5, width: 44 },
-      { x: 118, height: 10, width: 60 },
-      { x: -210, height: 8, width: 60 },
-      { x: 225, height: 9, width: 70 },
+      { x: -75, height: 14, width: 50 },
+      { x: 30, height: 7, width: 44 },
+      { x: 135, height: 11, width: 60 },
+      { x: -225, height: 9, width: 60 },
+      { x: 250, height: 10, width: 70 },
     ],
     color: COLORS.hillNear,
-    colorTop: 0x0e3a41,
+    colorTop: 0x124149,
     seed: 23,
-    contourStrings: 4,
+    contourStrings: 5,
     roadStrings: 2,
   },
 ];
@@ -210,7 +212,7 @@ export function buildHills(glow: VertexBatch): Hills {
     const festive = [0xe2584a, 0xf2c46a, 0x5fd39a, 0xf2c46a];
     const place = (x: number, z: number, color: number): void => {
       const y = layer.heightAt(x, z) + 0.55;
-      glow.gem(x, y, z, 0.32, color);
+      glow.gem(x, y, z, 0.42, color);
       lightCount++;
     };
 
@@ -242,6 +244,17 @@ export function buildHills(glow: VertexBatch): Hills {
       }
     }
   });
+
+  // The Peak Tower: a small cluster of lights on the summit of Victoria Peak.
+  const peakLayer = layers[0]!;
+  const peakZ = peakLayer.zAt(0.97);
+  const peakColors = [0xffd9a0, 0xf2c46a, 0xffd9a0, 0xe2584a, 0x5fd39a];
+  for (let i = 0; i < 7; i++) {
+    const px = -40 - 3 + i * 1.0;
+    const py = peakLayer.heightAt(px, peakZ) + 0.9 + (i % 2) * 0.5;
+    glow.gem(px, py, peakZ, 0.5, peakColors[i % peakColors.length]!);
+    lightCount++;
+  }
 
   // Merge the layers into one geometry.
   const positions: number[] = [];

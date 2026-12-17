@@ -8,9 +8,10 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 | --- | --- |
 | Mood | Night. Deep blue-green palette on a dark background. |
 | Subject | The harbour: wide water taking a large share of the frame, the two shores well apart. The skyline is the main visual mass. |
-| Far shore | Low-poly Hong Kong skyline with lit windows and varied heights. Three recognisable shapes: a stepped tower, a tall tapered tower, a pyramid-roofed (triangular) tower. Hills behind with strings of small lights. |
-| Near shore | Waterfront promenade with a clock-tower silhouette, lamp posts and exactly ONE Christmas tree. |
-| Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()`. |
+| Harbour | Wide, like the real Victoria Harbour seen from Tsim Sha Tsui: the shores are 225 units apart, the water is at least 45% of the frame height in the default view, and the ferry is small in the middle distance. It must not read as a river. |
+| Far shore | Hong Kong Island: Two IFC (tallest), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, some buildings outlined in green, pink and gold. Hills behind with the Peak and strings of small lights. |
+| Near shore | Tsim Sha Tsui promenade with the cream clock tower (clock face, pyramid top), lamp posts and exactly ONE Christmas tree. |
+| Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()` and `harbour.framing()`. |
 | Ferry | Star Ferry, green and white, simple low-poly hull and two decks. |
 | Water | Dark, with subtle light streaks under the skyline and spill from the tree and lamps. |
 | Camera | Orthographic, isometric-leaning three-quarter view (like tower-defence). Orbit, limited pan, wheel zoom, never under the water. |

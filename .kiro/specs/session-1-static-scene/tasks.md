@@ -30,5 +30,6 @@
   - [x] 8.2 Headless render, no console errors, 14 draw calls and about 23,000 triangles
   - [x] 8.3 `harbour.proportions()` all PASS
   - [x] 8.4 Screenshots at default view and camera limits; found and fixed the roof placement bug and the missing ground at the screen edge
+  - [x] 8.6 Review round 1: harbour widened from 92 to 225 units and the camera lowered (water share 47%); Hong Kong landmarks (`landmarks.ts`, `outline.ts`): Two IFC, One IFC, Bank of China, Central Plaza, Observation Wheel, coloured outlines, Victoria Peak, cream clock tower; `harbour.framing()`
   - [ ] 8.5 User checks smoothness and look on the Surface Laptop 4 (cannot be done in the sandbox)
   - _Requirements: R1 to R9, Acceptance test_

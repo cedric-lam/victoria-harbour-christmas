@@ -74,21 +74,25 @@ function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
   const half = 1.5;
   const stageHalf = 1.8;
 
-  shape.add(prim.box(4.8, 1.2, 4.8), COLORS.clockTrim, { x, y: 0.6, z });
-  shape.add(prim.box(4.2, 0.5, 4.2), COLORS.clockBody, { x, y: 1.45, z });
+  shape.add(prim.box(4.8, 1.2, 4.8), COLORS.clockCreamShade, { x, y: 0.6, z });
+  shape.add(prim.box(4.2, 0.5, 4.2), COLORS.clockCream, { x, y: 1.45, z });
   // Shaft with slight setbacks.
-  shape.add(prim.box(half * 2, 7.6, half * 2), COLORS.clockBody, { x, y: 1.7 + 3.8, z });
-  shape.add(prim.box(half * 2 + 0.5, 0.35, half * 2 + 0.5), COLORS.clockTrim, { x, y: 5.3, z });
-  shape.add(prim.box(half * 2 + 0.5, 0.35, half * 2 + 0.5), COLORS.clockTrim, { x, y: 9.2, z });
+  shape.add(prim.box(half * 2, 7.6, half * 2), COLORS.clockCream, { x, y: 1.7 + 3.8, z });
+  shape.add(prim.box(half * 2 + 0.5, 0.35, half * 2 + 0.5), COLORS.clockCreamShade, { x, y: 5.3, z });
+  shape.add(prim.box(half * 2 + 0.5, 0.35, half * 2 + 0.5), COLORS.clockCreamShade, { x, y: 9.2, z });
   // Clock stage.
   const stageBottom = 9.3;
-  shape.add(prim.box(stageHalf * 2, 3.4, stageHalf * 2), COLORS.clockBody, { x, y: stageBottom + 1.7, z });
+  shape.add(prim.box(stageHalf * 2, 3.4, stageHalf * 2), COLORS.clockCream, { x, y: stageBottom + 1.7, z });
   const cornice = stageBottom + 3.4;
-  shape.add(prim.box(stageHalf * 2 + 0.7, 0.5, stageHalf * 2 + 0.7), COLORS.clockTrim, { x, y: cornice + 0.25, z });
-  // Roof and finial.
+  shape.add(prim.box(stageHalf * 2 + 0.7, 0.5, stageHalf * 2 + 0.7), COLORS.clockCreamShade, {
+    x,
+    y: cornice + 0.25,
+    z,
+  });
+  // Pyramid top and finial.
   const roofBase = cornice + 0.5;
   const roofH = 2.6;
-  shape.add(prim.cone(stageHalf * SQRT2 * 1.12, roofH, 4), COLORS.clockTrim, {
+  shape.add(prim.cone(stageHalf * SQRT2 * 1.12, roofH, 4), COLORS.clockRoof, {
     x,
     y: roofBase + roofH / 2,
     z,

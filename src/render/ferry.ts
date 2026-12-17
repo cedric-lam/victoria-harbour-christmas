@@ -151,11 +151,11 @@ export function buildFerry(
   const uz = Math.cos(az);
   const glints = new VertexBatch();
   for (const m of mirrored) {
-    const reach = m.y * cot * 0.8;
+    const reach = 0.9 + m.y * cot * 0.22;
     const x0 = m.x + ux * reach;
     const z0 = m.z + uz * reach;
-    const len = 1.8;
-    const w = 0.34;
+    const len = 4.2;
+    const w = 0.3;
     const color = new THREE.Color(m.color);
     // Across the strip on the ground, and along it towards the viewer.
     const sx = uz;
@@ -166,7 +166,7 @@ export function buildFerry(
       new THREE.Vector3(x0 + ux * len + sx * w * 0.6, 0.12, z0 + uz * len + sz * w * 0.6),
       new THREE.Vector3(x0 + ux * len - sx * w * 0.6, 0.12, z0 + uz * len - sz * w * 0.6),
       color,
-      [0.4, 0.4, 0, 0],
+      [0.5, 0.5, 0, 0],
     );
   }
   const reflection = new THREE.Mesh(glints.build(), additiveMaterial);

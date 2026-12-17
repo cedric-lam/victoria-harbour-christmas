@@ -10,12 +10,12 @@ export const WORLD = {
   groundY: 0,
   /** The water surface. The quays stand one unit above it. */
   waterY: -1,
-  /** Waterline of the near shore (the promenade). */
-  nearShoreZ: 32,
-  /** Waterline of the far shore (the skyline side). */
-  farShoreZ: -60,
+  /** Waterline of the near shore (the Tsim Sha Tsui promenade). */
+  nearShoreZ: 40,
+  /** Waterline of the far shore (the Hong Kong Island side). The harbour is 225 units across. */
+  farShoreZ: -185,
   /** How far the scenery runs left and right. Fog hides the ends. */
-  halfWidth: 340,
+  halfWidth: 360,
 } as const;
 
 /** Heights that the proportions are judged by. Buildings and the tree are built to these numbers. */
@@ -29,6 +29,8 @@ export const SIZES = {
   /** Anything taller than this counts as a skyline tower. */
   skylineTowerMin: 22,
   clockTowerHeight: 16.5,
+  /** Two IFC is the tallest building on the Island side. The other landmarks are scaled from it. */
+  twoIfcHeight: 66,
   lampHeight: 3.8,
   ferryLength: 14,
 } as const;
@@ -47,28 +49,31 @@ export const PROPORTION_RULES = {
 
 /** Where the two main props stand, and the ferry. The ferry heading is in radians around the y axis. */
 export const PLACEMENT = {
-  tree: { x: 24, z: 37 },
-  clockTower: { x: -30, z: 43 },
-  ferry: { x: -16, z: -8, heading: -0.07 },
+  tree: { x: 26, z: 46 },
+  clockTower: { x: -34, z: 52 },
+  /** Mid-harbour, small in the middle distance. */
+  ferry: { x: -30, z: -72, heading: -0.07 },
+  /** The Observation Wheel stands on the Central waterfront, in front of the buildings. */
+  wheel: { x: -46, z: -193 },
 } as const;
 
 export const CAMERA = {
   /** Horizontal angle of the camera around the scene. 0 looks straight across the harbour. */
-  azimuthDeg: 16,
-  /** Angle above the water. 35 is close to tower-defence's 35.264 (true isometric). */
-  elevationDeg: 35,
+  azimuthDeg: 12,
+  /** Angle above the water. Low, like standing on the Tsim Sha Tsui promenade, so the harbour dominates. */
+  elevationDeg: 24,
   /** How far the camera sits from its target. With an orthographic camera this only has to clear the scene. */
   distance: 520,
   near: 1,
-  far: 1400,
+  far: 1700,
   /** World units visible from top to bottom at zoom 1. */
-  viewHeight: 143,
+  viewHeight: 190,
   /** Moves the frame up from the orbit centre, so the orbit centre can sit mid-harbour while the skyline fits. */
-  frameShift: 30.5,
+  frameShift: 39,
   /** On a narrow window the view widens so at least this much of the harbour is visible. */
-  minViewWidth: 150,
-  /** Where the camera looks at start. */
-  target: [0, 0, -14] as const,
+  minViewWidth: 260,
+  /** Where the camera looks at start: the middle of the harbour. */
+  target: [0, 0, -70] as const,
   zoomMin: 0.7,
   zoomMax: 4,
   /** Lowest and highest elevation the user can orbit to. The camera never goes near the water plane. */
@@ -76,8 +81,8 @@ export const CAMERA = {
   maxElevationDeg: 62,
   /** The user can swing this far left and right of straight-on. */
   maxAzimuthDeg: 62,
-  /** Where the orbit target may be panned to, as half-extents around the origin. */
-  panLimit: { x: 60, y: 14, z: 30 },
+  /** Where the orbit target may be panned to, as half-extents around the start. */
+  panLimit: { x: 90, y: 24, z: 60 },
 } as const;
 
 /** Cap on the device pixel ratio. A 2x laptop screen would otherwise draw four times the pixels. */
@@ -96,19 +101,25 @@ export const COLORS = {
 
   buildings: [0x081b23, 0x0a212b, 0x0b2832, 0x071820, 0x0c2a34, 0x091f29],
   buildingTop: 0x15495a,
-  landmark: 0x12404c,
+  landmark: 0x1a5666,
+  /** Bank of China Tower reads lighter than its neighbours, like its silver-blue glass. */
+  bankOfChina: 0x2a7585,
+  ifc: 0x226a7c,
   roofMetal: 0x1a5864,
 
   hillNear: 0x08262c,
-  hillFar: 0x0e373d,
+  hillFar: 0x103f45,
 
   paving: [0x0a2a31, 0x0c3139],
   kerb: 0x14434c,
   metal: 0x06181e,
   plaza: 0x103a42,
 
+  clockCream: 0xcfc59a,
+  clockCreamShade: 0xa89f78,
+  clockRoof: 0x2c5b66,
   clockBody: 0x06181e,
-  clockTrim: 0x0d2c34,
+  clockTrim: 0xb8ae86,
   clockFace: 0xe6d9a8,
 
   treeFoliage: [0x0a4a3c, 0x0c5645, 0x09402f],
@@ -145,8 +156,8 @@ export const LIGHTS = {
   fillIntensity: 0.9,
   fillPosition: [110, 70, 140] as const,
   /** Fog starts this far behind the camera's orbit centre and is complete at `fogFar`. */
-  fogNear: 520,
-  fogFar: 900,
+  fogNear: 560,
+  fogFar: 1150,
 };
 
 /** Warm lights on the hills and the far waterfront. A few are red or green for the season. */
@@ -162,3 +173,6 @@ export const FESTIVE_LIGHT_COLORS = [
 export const COUNTS = {
   treeLights: 46,
 };
+
+/** The coloured outlines on some buildings, as on the real waterfront at Christmas. */
+export const SYMPHONY_COLORS = [0x3fd68a, 0xe8689f, 0xf2c46a] as const;

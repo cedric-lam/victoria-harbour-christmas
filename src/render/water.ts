@@ -6,8 +6,8 @@ import type { LampRecord } from "./promenade";
 import { VertexBatch } from "./geometry";
 import { Rng } from "./rng";
 
-const CELL_X = 9;
-const CELL_Z = 8;
+const CELL_X = 10;
+const CELL_Z = 12;
 
 /**
  * The water surface: one large faceted sheet. Each triangle has its own shade, darker near the viewer
@@ -72,6 +72,8 @@ export interface WaterLightSources {
   readonly treeX: number;
   readonly treeZ: number;
   readonly treeColors: readonly number[];
+  readonly clockX: number;
+  readonly clockZ: number;
 }
 
 /**
@@ -134,15 +136,15 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
 
   // Mirrored windows of the skyline.
   for (const w of sources.windows) {
-    if (!rng.chance(0.2)) continue;
+    if (!rng.chance(0.1)) continue;
     const h = w.y - WORLD.waterY;
     const mx = w.x + h * cot * towardCameraX;
     const mz = w.z + h * cot * towardCameraZ;
     const into = mz - WORLD.farShoreZ;
-    if (into < 0.6 || into > waterSpan - 14) continue;
+    if (into < 0.6 || into > waterSpan - 24) continue;
     // Fade with distance from the far shore, so the middle of the harbour stays dark.
     const fade = 1 - 0.85 * (into / waterSpan);
-    streak(mx, mz, rng.range(2.4, 5.2), Math.max(0.55, w.width * 0.8), w.color, 0.55 * w.strength * fade);
+    streak(mx, mz, rng.range(3.5, 8), Math.max(0.7, w.width * 0.9), w.color, 0.5 * w.strength * fade);
   }
 
   // Waterfront lamps of the far shore.
@@ -151,7 +153,7 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     const mx = l.x + h * cot * towardCameraX;
     const mz = l.z + h * cot * towardCameraZ;
     if (mz < WORLD.farShoreZ + 0.4 || !rng.chance(0.4)) continue;
-    streak(mx, mz, rng.range(2, 7), rng.range(0.4, 0.8), l.color, 0.38);
+    streak(mx, mz, rng.range(3, 9), rng.range(0.5, 1.0), l.color, 0.36);
   }
 
   // Lamps on the near promenade throw light onto the water beside the quay, and a pool on the paving.
@@ -161,6 +163,9 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     streak(lamp.x + 0.7, edge, rng.range(3, 6), 0.7, 0xffd9a0, 0.26, -1);
     batch.pool(lamp.x, 0.2, lamp.z - 0.6, 3.6, 0xffd9a0, 0.22, 10);
   }
+
+  // The clock tower is floodlit from below, so its cream walls show at night.
+  batch.pool(sources.clockX, 0.2, sources.clockZ, 7, 0xf2d9a0, 0.3, 12);
 
   // The tree: a broad warm and coloured spill on the water, and a glow on the plaza around its foot.
   const treeEdge = WORLD.nearShoreZ - 0.3;

@@ -12,11 +12,11 @@ dev-tools.ts (dev server only) --> proportions.ts, rig, stats
 
 ## World
 
-x along the harbour, z across (camera on +z), y up. Ground is y = 0, water is y = -1. Far shore waterline z = -60, near shore waterline z = 32, so the water is 92 units across. Everything is placed with constants in `src/render/config.ts`.
+x along the harbour, z across (camera on +z), y up. Ground is y = 0, water is y = -1. Far shore waterline z = -185, near shore waterline z = 40, so the harbour is 225 units across. Everything is placed with constants in `src/render/config.ts`.
 
 ## Camera and frame
 
-Orthographic, azimuth 16 degrees, elevation 35 degrees (tower-defence uses 35.264). The orbit centre is mid-harbour at (0, 0, -14). `CAMERA.frameShift` moves the frustum up so the skyline and hills fit while the orbit centre stays on the water. On a narrow window the view height grows so at least `minViewWidth` units stay visible.
+Orthographic, azimuth 12 degrees, elevation 24 degrees. Tower-defence uses 35.264, but a view that high shortens the water: on screen the harbour's height is its width times cos(azimuth) times sin(elevation), so a lower camera and a wider harbour are what make the water dominate. The orbit centre is mid-harbour at (0, 0, -70). `CAMERA.frameShift` moves the frustum up so the skyline and hills fit while the orbit centre stays on the water. On a narrow window the view height grows so at least `minViewWidth` units stay visible.
 
 With an orthographic camera there is no perspective, so a height in world units is a height on screen. The tree being 8 units next to a 50-unit tower looks like exactly that ratio from any distance.
 
@@ -24,7 +24,7 @@ Limits: elevation 12 to 62 degrees (the camera is 108 units above the water at t
 
 ## Draw calls (14)
 
-Materials: lit (Lambert, vertex colours), glow (Basic, vertex colours), additive (Basic, additive, single pass), water (Phong), tree lights, star.
+Materials: lit (Lambert, vertex colours), floodlit (Lambert with a warm emissive, for the clock tower), glow (Basic, vertex colours), additive (Basic, additive, single pass), water (Phong), tree lights, star.
 
 | Mesh | Calls | Contents |
 | --- | --- | --- |
@@ -41,7 +41,9 @@ Materials: lit (Lambert, vertex colours), glow (Basic, vertex colours), additive
 
 ## Skyline
 
-Three rows of buildings (z about -71, -85, -100), taller towards the middle. Styles: slab, setback, podium with tower, gabled. Landmarks stand in the middle row, which keeps ordinary buildings out of their footprint. Windows are built by `facade.ts` on each face from four corners, so tapered faces work. Only lit windows exist. Aviation lights are red diamonds on tall towers.
+Three rows of ordinary buildings (z about -196, -211, -228), taller towards the landmarks. Styles: slab, setback, podium with tower, gabled. About one in five tall slab buildings gets a coloured light outline (`outline.ts`).
+
+Landmarks (`landmarks.ts`) stand in the middle row, which keeps ordinary buildings out of their footprint. Left to right: One IFC (x = -78), Two IFC (-56), the Observation Wheel (x = -46, in front of the front row), Bank of China (8), Central Plaza (40). Two IFC is `SIZES.twoIfcHeight` = 66 and is the tallest. Bank of China is 60 and Central Plaza is 59, close to the real ratio to Two IFC. Detail is carried by lit lines (`litEdge`, turned to face the camera): X-braces, gold crown outlines, the coloured Central Plaza roof, the Wheel's rim and spokes. Windows are built by `facade.ts` on each face from four corners, so tapered faces work. Only lit windows exist. Aviation lights are red diamonds on tall towers.
 
 ## Water light
 
@@ -62,5 +64,5 @@ Session 2 adds animation. It should not need to rebuild the scene.
 ## Verification approach
 
 - `npm run build` passes (type-check plus bundle).
-- A headless Chromium with software WebGL renders the scene. Draw calls, triangles and the proportion report come from the running page, and screenshots are checked at the default view and at the camera limits.
+- A headless Chromium with software WebGL renders the scene. Draw calls, triangles, the proportion report and `harbour.framing()` come from the running page, and screenshots are checked at the default view and at the camera limits.
 - No GPU was available, so frame rate is not verified.
