@@ -71,14 +71,18 @@ Materials: lit (Lambert, vertex colours), floodlit (Lambert with a warm emissive
 
 ## Skyline
 
-Island: five rows at 10, 19, 28, 37 and 46 units back from the water's edge, following the traced shore and packed close. Then the Mid-Levels: three rows at 53, 59 and 65 units back, standing on the hill surface (`Hills.islandGroundAt`, read from the hill mesh), sunk 1.5 into the slope so no corner floats, only where the ground is under 14 high, so the upper slopes and the Peak still show. The rows in front of a landmark stay low near it.
+Island: six rows at 8.5, 16, 23.5, 31, 38.5 and 46 units back from the water's edge, following the traced shore, with gaps of 0.2 to 1.4. Then the Mid-Levels: four rows at 52.5, 57.5, 62.5 and 67.5 units back, standing on the hill surface (`Hills.islandGroundAt`, read from the hill mesh), sunk 1.5 into the slope so no corner floats, only where the ground is under 13 to 15.5 high, so the upper slopes and the Peak still show. Half the Mid-Levels buildings are stepped residential slabs. The rows in front of a landmark stay low near it.
 
-Kowloon: a street grid, 10.5 units a block with 2.4-unit streets, aligned north-south like Nathan Road, over all the land from the promenade to z = 150. One or two buildings to a block, facing the camera. Heights are drawn from a mix (6 to 42), then capped:
+Kowloon: a street grid, 9.6 units a block with 2.1-unit streets, aligned north-south like Nathan Road, over all the land from the promenade to z = 176. The Kowloon hills start 188 back from the shore, behind the grid, so they do not bury its northern blocks. One or two buildings to a block, facing the camera. Heights are drawn from a mix (6 to 42), then capped:
 - near the water, at 22 plus 0.45 times the distance from the shore, so the harbour shows between the two skylines;
 - in West Kowloon's cultural district, at 7;
-- by `sightCap`: a building must stay under the line of sight from each target to the default camera, which leaves the target at height `from` and rises tan(46 degrees) per unit. Targets are the tree (whole), the clock tower (from 2 up) and every Kowloon landmark (from 40% of its height up), less 3 for roof caps and plant rooms.
+- by `sightCap`: a building must stay under the line of sight from each target to the default camera, which leaves the target at height `from` and rises tan(46 degrees) per unit. Targets are the tree (whole), the clock tower (from 2 up) and every Kowloon landmark (from its `sightFrom` height up: 3 for the Cultural Centre, K11 MUSEA and the Peninsula, 7 for Harbour City, 12 for Rosewood, otherwise 40% of its height), less 3.5 for roof caps and crowns.
+
+Ordinary buildings (`buildings.ts`): six types, slab, setback (sometimes stepping back at the front only), podium with an off-centre tower, gabled, slim tower (square or cut corners, sometimes tapering) and stepped slab (two or three sections, each taller than the one in front). Each gets a crown: flat, plant room, mast, pyramid, sloping top with a lit high edge, stepped, lit band, or spire. Window patterns (`randomStyle` in `facade.ts`) are a grid of varied window sizes, broken floor strips, column strips or sparse small windows. Districts set the share of slim towers: Wan Chai 0.7, Causeway Bay 0.65, Tsim Sha Tsui 0.7, West Kowloon 0.8, Central 0.4, elsewhere 0.3. Boxes have no bottom face (`prim.block`), which the camera never sees.
 
 Streets: a faint warm line down the middle of each street and a lamp every 5.25 units, on Kowloon's grid, and along the Island roads between the rows and up the slopes.
+
+Avenue of Stars (`promenade.ts`, `AVENUE_OF_STARS` in `map.ts`): from map x 500 to 560, lamps every 6 units instead of 15, a warm lit handrail and a line of light in the paving. The lamps feed the water reflections and paving pools like the others.
 
 Kowloon buildings are not mirrored in the water (their reflections fall on land) and are not counted in the Island's proportions.
 
@@ -94,10 +98,14 @@ Kowloon buildings are not mirrored in the water (their reflections fall on land)
 | Central Plaza | cut-corner triangle, four-step pyramid roof, spire to 52 | gold glass with light bands, gold and white steps |
 | Observation Wheel | two rims, spokes, 20 gondolas, four-leg A-frame, pavilion | warm white rims, gold and warm gondolas |
 | ICC | notched square, flared base, taper, sail crown tilted 5 units | blue-white glass with fins, lit notches, glowing sail |
-| Harbour City | 34-long mall, five cut-corner towers 26 to 42 | warm windows, gold and white crowns |
-| Cultural Centre | two windowless wings, roofs curving up to the back | warm floodlight, glowing roof |
-| K11 MUSEA | four rounded wavy terraces | warm, gold fins, green terrace edges |
-| The Peninsula | H-shaped hotel with hipped roofs, tower with helipad | warm windows, gold rooflines, lit helipad ring |
+| Cheung Kong Center II | near-square glass tower to 26, four setbacks, tapering glass crown, mast to 39 | warm white glass, fins and floor lines, white and gold setback rings |
+| The Henderson | 16-point rounded plan lofted through nine rings: pinched lobby, bulge at 12, drawn in to 36 | warm glass, bright lobby, curving mullions on every point, floor lines |
+| Harbour City | 34-long mall; banded slab 24, hotel with stepped top 31, cut-corner Gateway towers 32 and 42 with stepped crowns, octagonal tower 37 with a sloping top | warm windows, gold and white crowns |
+| Cultural Centre | two windowless wings; each roof is a 6 by 5 grid rising as t^2.4 towards the harbour and towards the wing's outer end | warm floodlight, lit sides and high edge, faint tile lines |
+| K11 MUSEA | four rounded wavy tiers; each shrinks towards the street side, leaving terraces on the harbour side | warm, gold fins, green-lit terraces with small lit trees, green edges |
+| Rosewood Hong Kong | slim slab 6.8 by 5 to 42 on a podium, set-back lantern between two sloping blades to 47.6 | cool office floors with two green sky gardens, warm hotel floors, fins, gold blade tops |
+| The Peninsula | H plan (main block and two 15-long wings) with hipped roofs, tower 25 with set-back top floors, helipad deck at 27.9 | warm windows, gold rooflines and ridges, fountain ring, lit H in a ring on the deck |
+| Clock tower | banded shaft, clock stage with corner pilasters, octagonal lantern of eight columns, dome, lightning rod to 18.8 | floodlit cream, lit clock faces, warm lantern |
 
 ## Palette
 

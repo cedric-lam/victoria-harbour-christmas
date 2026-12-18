@@ -24,6 +24,27 @@ const tint = new THREE.Color();
 /** Low-poly primitives. Segment counts are small on purpose: the faceted look is the style. */
 export const prim = {
   box: (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d),
+  /**
+   * A box without its bottom face, for buildings and roof caps standing on the ground: the camera never looks up at
+   * them, so the bottom is never seen. Ten triangles instead of twelve.
+   */
+  block: (w: number, h: number, d: number): THREE.BufferGeometry => {
+    const box = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    // BoxGeometry's faces are +x, -x, +y, -y, +z, -z, six vertices each once non-indexed. Drop -y.
+    const keep = (attr: THREE.BufferAttribute): THREE.BufferAttribute => {
+      const n = attr.itemSize;
+      const a = attr.array as Float32Array;
+      const out = new Float32Array(30 * n);
+      out.set(a.subarray(0, 18 * n), 0);
+      out.set(a.subarray(24 * n, 36 * n), 18 * n);
+      return new THREE.BufferAttribute(out, n);
+    };
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", keep(box.getAttribute("position") as THREE.BufferAttribute));
+    g.setAttribute("normal", keep(box.getAttribute("normal") as THREE.BufferAttribute));
+    box.dispose();
+    return g;
+  },
   cyl: (top: number, bottom: number, height: number, segments = 6): THREE.BufferGeometry =>
     new THREE.CylinderGeometry(top, bottom, height, segments, 1),
   cone: (radius: number, height: number, segments = 5): THREE.BufferGeometry =>

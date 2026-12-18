@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { CHRISTMAS_COLORS, COLORS, SIZES, WORLD } from "./config";
 import { placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
-import { KAI_TAK_RUNWAY, MAP_SCALE, toWorld } from "./map";
+import { AVENUE_OF_STARS, KAI_TAK_RUNWAY, MAP_SCALE, toWorld } from "./map";
+import { litEdge } from "./outline";
 import { KOWLOON_SHORE, PLACES, shoreSamples } from "./shore";
 
 export interface LampRecord {
@@ -23,7 +24,6 @@ export interface Promenade {
   readonly clockTowerHeight: number;
 }
 
-const SQRT2 = Math.SQRT2;
 const CLOCK_FACE_OFFSET = 0.04;
 
 /** A round clock face on one side of the tower, with two hands. `side` is the direction it faces. */
@@ -71,7 +71,10 @@ function clockFace(
   place(radius * 0.55, 1.05);
 }
 
-/** The Tsim Sha Tsui clock tower: a cream shaft, a clock stage with four faces, and a pyramid top. */
+/**
+ * The Tsim Sha Tsui clock tower: a banded shaft, a clock stage with corner pilasters and four faces, and above it
+ * an octagonal lantern of columns, lit inside, under a small dome and a tall lightning rod.
+ */
 function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
   const shape = new Shape();
   const hands = new Shape();
@@ -100,17 +103,47 @@ function buildClockTower(glow: VertexBatch): { shape: Shape; height: number } {
     y: cornice + 0.25,
     z,
   });
-  // Pyramid top and finial.
-  const roofBase = cornice + 0.5;
-  const roofH = 2.6;
-  shape.add(prim.cone(stageHalf * SQRT2 * 1.12, roofH, 4), COLORS.clockRoof, {
-    x,
-    y: roofBase + roofH / 2,
-    z,
-    ry: Math.PI / 4,
-  });
-  shape.add(prim.cyl(0.04, 0.09, 1.0, 4), COLORS.metal, { x, y: roofBase + roofH + 0.5, z });
-  const height = roofBase + roofH + 1.0;
+  // Above the clock stage: an octagonal lantern of columns under a small dome, and the tall lightning rod.
+  const lanternBase = cornice + 0.5;
+  shape.add(prim.cyl(1.35, 1.45, 0.4, 8), COLORS.clockCreamShade, { x, y: lanternBase + 0.2, z, ry: Math.PI / 8 });
+  const lanternH = 1.7;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    shape.add(prim.box(0.26, lanternH, 0.26), COLORS.clockCream, {
+      x: x + Math.cos(a) * 1.05,
+      y: lanternBase + 0.4 + lanternH / 2,
+      z: z + Math.sin(a) * 1.05,
+    });
+  }
+  shape.add(prim.cyl(0.75, 0.75, lanternH, 8), COLORS.clockBody, { x, y: lanternBase + 0.4 + lanternH / 2, z });
+  const domeBase = lanternBase + 0.4 + lanternH;
+  shape.add(prim.cyl(1.3, 1.3, 0.3, 8), COLORS.clockCreamShade, { x, y: domeBase + 0.15, z, ry: Math.PI / 8 });
+  shape.add(prim.cone(1.15, 1.0, 8), COLORS.clockRoof, { x, y: domeBase + 0.3 + 0.5, z, ry: Math.PI / 8 });
+  const rodBase = domeBase + 1.3;
+  shape.add(prim.cyl(0.03, 0.08, 2.2, 4), COLORS.metal, { x, y: rodBase + 1.1, z });
+  const height = rodBase + 2.2;
+  // The lantern is lit from inside, warm, between its columns.
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const a1 = ((i + 1) / 8) * Math.PI * 2 + Math.PI / 8;
+    const r = 0.8;
+    const y0 = lanternBase + 0.5;
+    const y1 = lanternBase + 0.3 + lanternH;
+    glow.quad(
+      new THREE.Vector3(x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r),
+      new THREE.Vector3(x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r),
+      new THREE.Vector3(x + Math.cos(a1) * r, y1, z + Math.sin(a1) * r),
+      new THREE.Vector3(x + Math.cos(a0) * r, y1, z + Math.sin(a0) * r),
+      0xffd27a,
+      [0.85, 0.85, 0.7, 0.7],
+    );
+  }
+  // Pilasters at the corners of the clock stage, and granite bands down the shaft.
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      shape.add(prim.box(0.45, 3.4, 0.45), COLORS.clockCreamShade, { x: x + sx * stageHalf, y: stageBottom + 1.7, z: z + sz * stageHalf });
+    }
+  }
 
   // Faces on all four sides of the clock stage.
   const faceY = stageBottom + 1.7;
@@ -220,10 +253,36 @@ export function buildPromenade(glow: VertexBatch): Promenade {
     x = KOWLOON_SHORE.advance(x, 6);
   }
 
+  // The Avenue of Stars, along the water east of the Cultural Centre: lamps close together, a lit handrail and a
+  // line of light set into the paving. Its lamps light the paving and the water like the others.
+  const avenue = { from: AVENUE_OF_STARS.fromX, to: AVENUE_OF_STARS.toX };
+  const inAvenue = (sx: number): boolean => sx <= avenue.from && sx >= avenue.to;
+  for (let ax = avenue.to; ax < avenue.from; ) {
+    const next = KOWLOON_SHORE.advance(ax, 2);
+    const a0 = KOWLOON_SHORE.pointInland(ax, 0.35);
+    const a1 = KOWLOON_SHORE.pointInland(next, 0.35);
+    litEdge(glow, new THREE.Vector3(a0.x, 1.12, a0.z), new THREE.Vector3(a1.x, 1.12, a1.z), 0.12, 0xffd9a0, 0.85);
+    const p0 = KOWLOON_SHORE.pointInland(ax, 1.7);
+    const p1 = KOWLOON_SHORE.pointInland(next, 1.7);
+    const q0 = KOWLOON_SHORE.pointInland(ax, 2.0);
+    const q1 = KOWLOON_SHORE.pointInland(next, 2.0);
+    glow.quad(
+      new THREE.Vector3(p0.x, 0.08, p0.z),
+      new THREE.Vector3(p1.x, 0.08, p1.z),
+      new THREE.Vector3(q1.x, 0.08, q1.z),
+      new THREE.Vector3(q0.x, 0.08, q0.z),
+      0xffc27a,
+      [0.6, 0.6, 0.6, 0.6],
+    );
+    ax = next;
+  }
+
   // Lamp posts along the water's edge, leaving room around the tree and the clock tower.
   const lamps: LampRecord[] = [];
-  x = -150;
-  while (x <= 110) {
+  const lampXs: number[] = [];
+  for (let lx = -150; lx <= 110; lx = KOWLOON_SHORE.advance(lx, 15)) if (!inAvenue(lx)) lampXs.push(lx);
+  for (let lx = avenue.to; lx <= avenue.from; lx = KOWLOON_SHORE.advance(lx, 6)) lampXs.push(lx);
+  for (x of lampXs) {
     const lampAt = KOWLOON_SHORE.pointInland(x, 2.6);
     const tooCloseToTree = Math.hypot(lampAt.x - PLACES.tree.x, lampAt.z - PLACES.tree.z) < 15;
     const tooCloseToClock = Math.hypot(lampAt.x - PLACES.clockTower.x, lampAt.z - PLACES.clockTower.z) < 11;
@@ -242,7 +301,6 @@ export function buildPromenade(glow: VertexBatch): Promenade {
       glow.gem(bulb.x, bulb.y, bulb.z, 0.3, 0xffe6a8);
       lamps.push({ x: p.x, z: p.z, shoreX: x, height: h });
     }
-    x = KOWLOON_SHORE.advance(x, 15);
   }
 
   // The Kai Tak runway, a strip of land out into Kowloon Bay, with its quay walls.

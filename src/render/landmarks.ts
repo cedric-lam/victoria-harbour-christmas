@@ -445,150 +445,441 @@ export function icc(b: Builder, x: number, z: number): BuildingRecord {
   return { kind: "landmark", name: "ICC", x, z, halfWidth: 10, height: top };
 }
 
+// --- Shared plans ------------------------------------------------------------------------------
+
+/** A rectangle, `hw` by `hd` half-sizes, with its corners cut back by `c`. */
+function rectPlan(hw: number, hd: number, c = 0): [number, number][] {
+  if (c <= 0) {
+    return [
+      [hw, hd],
+      [hw, -hd],
+      [-hw, -hd],
+      [-hw, hd],
+    ];
+  }
+  return chamferedSquare(1, c).map(([px, pz]) => [px * hw, pz * hd]);
+}
+
 /**
- * Harbour City: a long mall along Canton Road with five towers of different heights standing on it. The Ocean
- * Terminal pier that runs out into the harbour is built by the skyline, in world coordinates.
+ * A rounded rectangle with no corners: a superellipse through `n` points. `roundness` 1 is an ellipse; lower
+ * values are squarer. The Henderson's plan.
+ */
+function roundedPlan(hw: number, hd: number, n: number, roundness: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    out.push([hw * Math.sign(c) * Math.abs(c) ** roundness, hd * Math.sign(s) * Math.abs(s) ** roundness]);
+  }
+  return out;
+}
+
+/** The ring between two rings at height y, for lines and bands part-way up a tapered or curved tower. */
+function ringAt(lo: readonly THREE.Vector3[], hi: readonly THREE.Vector3[], y: number): THREE.Vector3[] {
+  return lo.map((p, i) => {
+    const q = hi[i]!;
+    const t = (y - p.y) / Math.max(1e-6, q.y - p.y);
+    return p.clone().lerp(q, Math.min(1, Math.max(0, t)));
+  });
+}
+
+/** A ring pushed out from its centre by `by`, so lines drawn on it stand just off the wall. */
+function pushOut(r: readonly THREE.Vector3[], by: number): THREE.Vector3[] {
+  const c = r.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / r.length);
+  return r.map((p) => {
+    const out = new THREE.Vector3(p.x - c.x, 0, p.z - c.z).normalize().multiplyScalar(by);
+    return p.clone().add(out);
+  });
+}
+
+// --- Cheung Kong Center II and The Henderson ------------------------------------------------
+
+/**
+ * Cheung Kong Center II, 10 Harcourt Road: a glass tower of 41 storeys, nearly square, with fins of light up
+ * every face, and a top that steps in four times and tapers to a glass crown. Lit warm white.
+ */
+export function cheungKongCenterII(b: Builder, x: number, z: number): BuildingRecord {
+  const plan = rectPlan(3.2, 2.9, 0.12);
+  podium(b, x, z - 0.5, 9, 3, 8, COLORS.landmark, WARM_WHITE);
+  const levels: readonly (readonly [number, number])[] = [
+    [3, 1],
+    [26, 0.96],
+    [26.3, 0.85],
+    [29.4, 0.83],
+    [29.7, 0.71],
+    [32.4, 0.69],
+    [32.7, 0.56],
+    [35, 0.54],
+    [37, 0.26],
+  ];
+  const rings = levels.map(([y, s]) => ring(plan, y, s, x, z));
+  b.body.add(loftGeometry(rings), 0x323a4c);
+  for (let k = 0; k < rings.length - 1; k++) {
+    const lo = rings[k]!;
+    const hi = rings[k + 1]!;
+    if (hi[0]!.y - lo[0]!.y < 0.5) {
+      // A setback: a warm white line round its edge.
+      loop(b, hi, 0.24, k >= 5 ? GOLD : WARM_WHITE, 0.95);
+      continue;
+    }
+    const shaft = k === 0;
+    litFaces(b, lo, hi, WARM_WHITE, shaft ? 0.36 : 0.4, shaft ? 0.27 : 0.34, (face) => {
+      const wide = face.bl.distanceTo(face.br) > 3;
+      if (wide) faceStripes(b, face, shaft ? 6 : 4, 0.13, WHITE, 0.75);
+      if (shaft) faceBands(b, face, 3.2, 0.1, WARM_WHITE, 0.4);
+    }, 0.6);
+  }
+  // The glass crown: lit edges up to its tip, and a short mast.
+  const crown = rings[rings.length - 1]!;
+  const tip = v(x, 37, z);
+  for (const p of rings[rings.length - 2]!) litEdge(b.glow, p, crown[rings[rings.length - 2]!.indexOf(p)]!, 0.16, WARM_WHITE, 0.8);
+  loop(b, crown, 0.2, GOLD, 0.95);
+  b.body.add(prim.cyl(0.05, 0.12, 2, 4), COLORS.metal, { x, y: 38, z });
+  b.glow.gem(tip.x, 39, tip.z, 0.28, 0xe0463c);
+  mirrorColumn(b, x, z + 3, [10, 20, 30], WARM_WHITE, 1.1);
+  return { kind: "landmark", name: "Cheung Kong Center II", x, z, halfWidth: 4.5, height: 39 };
+}
+
+/**
+ * The Henderson, 2 Murray Road (Zaha Hadid Architects): a curved glass tower with no corners. Its plan is a
+ * rounded square, its walls bulge out above the lobby and draw in again towards the top, and the mullions curve
+ * with them like the petals of a bud. Lit warm all over, brightest in the tall glass lobby at its foot.
+ */
+export function henderson(b: Builder, x: number, z: number): BuildingRecord {
+  const plan = roundedPlan(3.1, 2.9, 16, 0.6);
+  const profile: readonly (readonly [number, number])[] = [
+    [0, 0.88],
+    [3.5, 0.93],
+    [6.5, 1.03],
+    [12, 1.1],
+    [19, 1.08],
+    [26, 1.02],
+    [31, 0.94],
+    [34, 0.84],
+    [36, 0.7],
+  ];
+  const rings = profile.map(([y, s]) => ring(plan, y, s, x, z));
+  b.body.add(loftGeometry(rings), 0x383632);
+  for (let k = 0; k < rings.length - 1; k++) {
+    const lobby = k === 0;
+    litFaces(b, rings[k]!, rings[k + 1]!, WARM, lobby ? 0.62 : 0.4, lobby ? 0.55 : 0.32, undefined, 0.3);
+  }
+  // Mullions: every point of the plan, from the ground to the roof, following the bulge.
+  const lifted = rings.map((r) => pushOut(r, 0.06));
+  for (let i = 0; i < plan.length; i++) {
+    for (let k = 0; k < lifted.length - 1; k++) {
+      litEdge(b.glow, lifted[k]![i]!, lifted[k + 1]![i]!, 0.11, WARM_WHITE, i % 2 === 0 ? 0.8 : 0.55);
+    }
+  }
+  // Floor lines, curving round the tower every few floors.
+  for (let y = 5; y < 34; y += 3) {
+    const k = profile.findIndex(([py]) => py > y) - 1;
+    loop(b, pushOut(ringAt(rings[k]!, rings[k + 1]!, y), 0.05), 0.08, WARM, 0.5);
+  }
+  loop(b, pushOut(rings[1]!, 0.06), 0.18, WARM_WHITE, 0.95);
+  loop(b, pushOut(rings[rings.length - 1]!, 0.04), 0.22, GOLD, 0.95);
+  mirrorColumn(b, x, z + 3, [8, 18, 28], WARM, 1.2);
+  return { kind: "landmark", name: "The Henderson", x, z, halfWidth: 3.4, height: 36 };
+}
+
+// --- Tsim Sha Tsui ------------------------------------------------------------------------------
+
+/**
+ * Harbour City: a long mall along Canton Road with towers of different shapes standing on it, south to north:
+ * Ocean Centre (a broad banded slab), the Marco Polo hotel, and the Gateway towers with cut corners, stepped
+ * crowns and one with an octagonal plan and a sloping top. The Ocean Terminal pier is built by the skyline.
  */
 export function harbourCity(b: Builder, x: number, z: number): BuildingRecord {
   const length = 34;
-  const ph = 7;
+  const ph = 6;
   podium(b, x, z, length, ph, 10, COLORS.stone);
-  const towers = [
-    { dx: -13.5, h: 30, w: 5.5, crown: GOLD },
-    { dx: -6.5, h: 38, w: 6, crown: WARM_WHITE },
-    { dx: 0.5, h: 42, w: 6.2, crown: GOLD },
-    { dx: 7.5, h: 34, w: 5.6, crown: WARM_WHITE },
-    { dx: 14, h: 26, w: 5.2, crown: GOLD },
+  type Form = "slab" | "hotel" | "gateway" | "octagon";
+  const towers: readonly { dx: number; w: number; d: number; h: number; form: Form; crown: number }[] = [
+    { dx: 13.5, w: 7.2, d: 5, h: 24, form: "slab", crown: WARM_WHITE },
+    { dx: 6.5, w: 5.6, d: 4.6, h: 31, form: "hotel", crown: GOLD },
+    { dx: -0.5, w: 6.2, d: 6.2, h: 42, form: "gateway", crown: GOLD },
+    { dx: -7.5, w: 5.6, d: 5.6, h: 37, form: "octagon", crown: WARM_WHITE },
+    { dx: -14, w: 5.2, d: 5.2, h: 32, form: "gateway", crown: GOLD },
   ];
   let tallest = ph;
   for (const t of towers) {
-    const plan = chamferedSquare(t.w / 2, 0.6);
-    const lo = ring(plan, ph, 1, x + t.dx, z);
-    const hi = ring(plan, t.h, 1, x + t.dx, z);
-    b.body.add(loftGeometry([lo, hi]), COLORS.landmark);
-    const style = randomStyle(b.rng, { lit: 0.9, floorOn: 0.97, bands: false, tint: 0xffe6a8 });
-    litFaces(b, lo, hi, WARM, 0.3, 0.22, (face) => addFacadeWindows(b.glow, face, style, b.rng), 1);
-    loop(b, hi, 0.28, t.crown, 0.95);
-    b.glow.gem(x + t.dx, t.h + 1, z, 0.3, 0xe0463c);
-    tallest = Math.max(tallest, t.h + 1);
+    const cx = x + t.dx;
+    const style = randomStyle(b.rng, { lit: 0.88, floorOn: 0.96, bands: t.form === "slab", tint: 0xffe6a8 });
+    let rings: THREE.Vector3[][];
+    if (t.form === "octagon") {
+      const plan = polygonOutline(8, t.w / 2, Math.PI / 8);
+      // The top slopes up towards the harbour.
+      const top = ring(plan, t.h, 1, cx, z).map((p) => p.setY(t.h - 1.6 + 1.6 * ((z - p.z) / (t.w / 2) + 1) / 2));
+      rings = [ring(plan, ph, 1, cx, z), top];
+    } else if (t.form === "gateway") {
+      const plan = rectPlan(t.w / 2, t.d / 2, 0.22);
+      rings = [ring(plan, ph, 1, cx, z), ring(plan, t.h - 4, 1, cx, z), ring(plan, t.h - 3.7, 0.82, cx, z), ring(plan, t.h - 1.6, 0.8, cx, z), ring(plan, t.h - 1.3, 0.6, cx, z), ring(plan, t.h, 0.58, cx, z)];
+    } else if (t.form === "hotel") {
+      const plan = rectPlan(t.w / 2, t.d / 2);
+      rings = [ring(plan, ph, 1, cx, z), ring(plan, t.h - 2.5, 1, cx, z), ring(plan, t.h - 2.2, 0.8, cx, z), ring(plan, t.h, 0.8, cx, z)];
+    } else {
+      const plan = rectPlan(t.w / 2, t.d / 2);
+      rings = [ring(plan, ph, 1, cx, z), ring(plan, t.h, 1, cx, z)];
+    }
+    b.body.add(loftGeometry(rings), COLORS.landmark);
+    for (let k = 0; k < rings.length - 1; k++) {
+      const lo = rings[k]!;
+      const hi = rings[k + 1]!;
+      if (hi[0]!.y - lo[0]!.y < 0.5) continue;
+      litFaces(b, lo, hi, WARM, 0.3, 0.22, (face) => {
+        if (k === 0) addFacadeWindows(b.glow, face, style, b.rng);
+        if (t.form === "slab") faceBands(b, face, 2.6, 0.16, WARM_WHITE, 0.45);
+        if (t.form === "gateway" && k === 0 && face.bl.distanceTo(face.br) > 3) faceStripes(b, face, 2, 0.14, WARM_WHITE, 0.6);
+      }, 1);
+    }
+    for (let k = 1; k < rings.length; k++) {
+      if (k === rings.length - 1 || rings[k + 1]![0]!.y - rings[k]![0]!.y < 0.5) loop(b, rings[k]!, 0.26, t.crown, 0.95);
+    }
+    const topY = Math.max(...rings[rings.length - 1]!.map((p) => p.y));
+    b.glow.gem(cx, topY + 1, z, 0.3, 0xe0463c);
+    tallest = Math.max(tallest, topY + 1);
   }
   return { kind: "landmark", name: "Harbour City", x, z, halfWidth: length / 2, height: tallest };
 }
 
 /**
- * The Hong Kong Cultural Centre: two windowless wings in cream tile under roofs that sweep up in a curve, the
- * concert hall and the grand theatre, joined by a low block. Floodlit warm.
+ * The Hong Kong Cultural Centre: two windowless wings in cream tile, the concert hall and the grand theatre,
+ * under curved roofs. Each roof sweeps up in a concave curve from Salisbury Road to a high edge over the harbour,
+ * like a ski jump, and also climbs towards the outer end of its wing, so the two high edges curve up and away
+ * from each other. The curves are traced with light, and the wings are floodlit warm.
  */
 export function culturalCentre(b: Builder, x: number, z: number): BuildingRecord {
-  const wing = (cx: number, halfW: number, halfD: number, low: number, high: number): number => {
-    const steps = 5;
-    const left: THREE.Vector3[] = [];
-    const right: THREE.Vector3[] = [];
-    // The roof rises from the front (towards the camera) to the back, steeper at the back: a ski-slope curve.
-    const roofY = (t: number): number => low + (high - low) * t * t;
+  const up = new THREE.Vector3(0, 1, 0);
+  /** `outer` is the side (-1 or +1 along local x) of the wing's outer end, away from the other wing. */
+  const wing = (cx: number, halfW: number, halfD: number, low: number, high: number, outer: -1 | 1): number => {
+    const steps = 6;
+    const cols = 5;
+    // t runs from the front (towards the camera, inland) to the back (the harbour side); u from the inner end to the outer end.
+    const roofY = (t: number, u: number): number => low + (high - low) * t ** 2.4 * (0.5 + 0.5 * u ** 1.6);
+    const grid: THREE.Vector3[][] = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const zz = z + halfD - t * halfD * 2;
-      left.push(v(x + cx - halfW, roofY(t), zz));
-      right.push(v(x + cx + halfW, roofY(t), zz));
+      const row: THREE.Vector3[] = [];
+      for (let j = 0; j <= cols; j++) {
+        const sx = -1 + (2 * j) / cols;
+        const u = (sx * outer + 1) / 2;
+        row.push(v(x + cx + sx * halfW, roofY(t, u), z + halfD - t * halfD * 2));
+      }
+      grid.push(row);
     }
-    const outline = [...left, ...[...right].reverse()];
-    const bottom = outline.map((p) => p.clone().setY(0));
-    b.body.add(loftGeometry([bottom, outline], false), COLORS.cream);
-    b.body.add(stripGeometry(left, right, new THREE.Vector3(0, 1, 0)), COLORS.cream);
-    for (const face of loftFaces(bottom, outline, 1)) addFaceGlow(b.glow, face, WARM, 0.5, 0.38);
-    // Floodlight on the curved roof, brighter towards its high back edge, and a lit ridge.
-    const lift = new THREE.Vector3(0, 0.06, 0);
+    const left = grid.map((r) => r[0]!);
+    const right = grid.map((r) => r[cols]!);
+    const perimeter = [...left, ...grid[steps]!.slice(1, cols), ...[...right].reverse(), ...grid[0]!.slice(1, cols).reverse()];
+    const bottom = perimeter.map((p) => p.clone().setY(0));
+    b.body.add(loftGeometry([bottom, perimeter], false), COLORS.cream);
+    for (let i = 0; i < steps; i++) b.body.add(stripGeometry(grid[i]!, grid[i + 1]!, up), COLORS.cream);
+    for (const face of loftFaces(bottom, perimeter, 0.8)) addFaceGlow(b.glow, face, WARM, 0.5, 0.36);
+    // Floodlight on the roof, warm cream, growing stronger up the curve towards the high back edge.
+    const lit = (p: THREE.Vector3): THREE.Vector3 => p.clone().add(new THREE.Vector3(0, 0.03, 0));
     for (let i = 0; i < steps; i++) {
-      const s0 = 0.2 + 0.25 * (i / steps);
-      const s1 = 0.2 + 0.25 * ((i + 1) / steps);
-      b.glow.quad(left[i]!.clone().add(lift), right[i]!.clone().add(lift), right[i + 1]!.clone().add(lift), left[i + 1]!.clone().add(lift), 0xe8d8b0, [s0, s0, s1, s1]);
+      const s0 = 0.36 + 0.26 * (i / steps) ** 1.5;
+      const s1 = 0.36 + 0.26 * ((i + 1) / steps) ** 1.5;
+      for (let j = 0; j < cols; j++) {
+        // Lifted off the roof along its normal: on the steep back rows a lift straight up would sink into it.
+        const p = grid[i]![j]!;
+        const n = new THREE.Vector3().crossVectors(grid[i + 1]![j]!.clone().sub(p), grid[i]![j + 1]!.clone().sub(p)).normalize();
+        if (n.y < 0) n.negate();
+        n.multiplyScalar(0.1);
+        const at = (q: THREE.Vector3): THREE.Vector3 => q.clone().add(n);
+        b.glow.quad(at(p), at(grid[i]![j + 1]!), at(grid[i + 1]![j + 1]!), at(grid[i + 1]![j]!), 0xead9b0, [s0, s0, s1, s1]);
+      }
     }
-    litEdge(b.glow, left[steps]!, right[steps]!, 0.3, WARM, 0.95);
+    // The sweep of the roof down both sides, lines of tiles across it, and the high curved edge over the harbour.
+    const out = (p: THREE.Vector3, s: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(s * 0.06, 0.05, 0));
+    for (let i = 0; i < steps; i++) {
+      litEdge(b.glow, out(left[i]!, -1), out(left[i + 1]!, -1), 0.22, WARM, 0.9);
+      litEdge(b.glow, out(right[i]!, 1), out(right[i + 1]!, 1), 0.22, WARM, 0.9);
+    }
+    for (let i = 2; i < steps; i += 1) {
+      for (let j = 0; j < cols; j++) litEdge(b.glow, lit(grid[i]![j]!).setY(grid[i]![j]!.y + 0.2), lit(grid[i]![j + 1]!).setY(grid[i]![j + 1]!.y + 0.2), 0.07, 0x9a8a64, 0.5);
+    }
+    for (let j = 0; j < cols; j++) litEdge(b.glow, lit(grid[steps]![j]!), lit(grid[steps]![j + 1]!), 0.32, WARM_WHITE, 0.95);
     return high;
   };
-  const a = wing(-6, 6, 4.8, 4, 11.5);
-  const c = wing(8, 4.5, 4, 3.5, 9);
-  b.body.add(prim.box(5, 3.5, 6), COLORS.stone, { x: x + 1, y: 1.75, z });
-  return { kind: "landmark", name: "Cultural Centre", x, z, halfWidth: 13, height: Math.max(a, c) };
+  // Local +x is west. The concert hall is the bigger, higher wing to the east, the grand theatre to the west.
+  const a = wing(-5.2, 5.6, 4.8, 2.6, 12.5, -1);
+  const c = wing(5.3, 3.3, 4.2, 2.4, 10, 1);
+  b.body.add(prim.box(1.8, 3, 6), COLORS.stone, { x: x + 1, y: 1.5, z });
+  return { kind: "landmark", name: "Cultural Centre", x, z, halfWidth: 10.8, height: Math.max(a, c) };
 }
 
 /**
- * K11 MUSEA: a rounded, wavy building that steps back in planted terraces, lit warm inside, with gold fins on its
- * face and a green lit edge to every terrace.
+ * K11 MUSEA, the podium of Victoria Dockside: a long, rounded building whose harbour side steps back in planted
+ * terraces as it rises, while its street side stays upright. The terraces are lit green, with a green line along
+ * every edge and small lit trees; the walls are warm, with gold fins.
  */
 export function k11Musea(b: Builder, x: number, z: number): BuildingRecord {
-  const outline = (r: number): [number, number][] =>
-    polygonOutline(14, r, 0, 1.3, 1).map(([px, pz], i) => {
-      const wave = 1 + 0.06 * Math.sin(i * 1.9);
-      return [px * wave, pz * wave];
+  const sides = 16;
+  const outline = (k: number): [number, number][] => {
+    const rx = 5.8 * (1 - 0.05 * k);
+    const rz = 3.6 * (1 - 0.2 * k);
+    // The centre moves inland (+z) as the tiers shrink, so the street side stays put and the harbour side steps back.
+    const cz = 3.6 * 0.2 * k;
+    return polygonOutline(sides, 1, Math.PI / sides, rx, rz).map(([px, pz], i) => {
+      const wave = 1 + 0.05 * Math.sin(i * 2.3 + k);
+      return [px * wave, pz * wave + cz];
     });
+  };
   const tiers = [
-    { y0: 0, y1: 7, r: 6.2 },
-    { y0: 7.25, y1: 12.5, r: 5.3 },
-    { y0: 12.75, y1: 17, r: 4.4 },
-    { y0: 17.25, y1: 20.5, r: 3.4 },
+    { y0: 0, y1: 6 },
+    { y0: 6.3, y1: 10.4 },
+    { y0: 10.7, y1: 14.4 },
+    { y0: 14.7, y1: 18 },
   ];
+  const lift = new THREE.Vector3(0, 0.06, 0);
   let prevTop: THREE.Vector3[] | null = null;
-  for (const t of tiers) {
-    const lo = ring(outline(t.r), t.y0, 1, x, z);
-    const hi = ring(outline(t.r * 0.97), t.y1, 1, x, z);
-    if (prevTop) b.body.add(loftGeometry([prevTop, lo], false), COLORS.landmark);
+  tiers.forEach((t, k) => {
+    const lo = ring(outline(k), t.y0, 1, x, z);
+    const hi = ring(outline(k), t.y1, 1, x, z);
+    if (prevTop) {
+      b.body.add(loftGeometry([prevTop, lo], false), COLORS.landmark);
+      // The terrace between the tier below and this one: planted, lit green, brightest at its outer edge.
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        if (prevTop[i]!.z > z + 1 && prevTop[j]!.z > z + 1) continue;
+        b.glow.quad(prevTop[i]!.clone().add(lift), prevTop[j]!.clone().add(lift), lo[j]!.clone().add(lift), lo[i]!.clone().add(lift), 0x2f9a52, [0.5, 0.5, 0.25, 0.25]);
+        if (i % 3 === 0) {
+          const m = prevTop[i]!.clone().lerp(lo[i]!, 0.5);
+          b.glow.gem(m.x, m.y + 0.45, m.z, 0.32, 0x3fd36a);
+        }
+      }
+    }
     b.body.add(loftGeometry([lo, hi]), COLORS.landmark);
     const style = randomStyle(b.rng, { lit: 0.9, floorOn: 1, bands: true, tint: 0xfff0c8 });
     litFaces(b, lo, hi, WARM, 0.42, 0.32, (face) => {
-      addFacadeWindows(b.glow, face, style, b.rng);
-      faceStripes(b, face, 1, 0.16, GOLD, 0.85);
+      if (k < 2) addFacadeWindows(b.glow, face, style, b.rng);
+      faceStripes(b, face, 1, 0.14, GOLD, 0.8);
     }, 1.2);
-    loop(b, hi, 0.34, 0x58e08a, 0.9);
+    loop(b, pushOut(hi, 0.05), 0.3, 0x58e08a, 0.9);
     prevTop = hi;
-  }
-  return { kind: "landmark", name: "K11 MUSEA", x, z, halfWidth: 8, height: 20.5 };
+  });
+  // The roof garden on top.
+  const top = prevTop!;
+  const c = top.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / top.length).add(lift);
+  for (let i = 0; i < sides; i++) b.glow.tri(c, top[(i + 1) % sides]!.clone().add(lift), top[i]!.clone().add(lift), 0x2f9a52, [0.2, 0.4, 0.4]);
+  b.mirror({ x, y: 4, z: z - 3.6, width: 1.4, color: 0x3fd36a, strength: 0.7, always: true });
+  return { kind: "landmark", name: "K11 MUSEA", x, z, halfWidth: 6, height: 18 };
 }
 
 /**
- * The Peninsula Hong Kong: the cream, H-shaped 1928 hotel with two wings reaching towards the harbour under
- * hipped roofs, and the slim tower behind it with the round helipad on top, all floodlit warm with gold at the
- * rooflines.
+ * Rosewood Hong Kong, in the Victoria Dockside tower: a tall slim slab with a vertical rhythm of fins. Its office
+ * floors (K11 ATELIER) are lit cool white with two green sky gardens; the hotel floors above are warm. The top
+ * is its own: the two end walls rise past the roof as blades, framing a set-back glass lantern.
+ */
+export function rosewood(b: Builder, x: number, z: number): BuildingRecord {
+  const hw = 3.4;
+  const hd = 2.5;
+  const plan = rectPlan(hw, hd, 0.08);
+  // The podium joins the tower to K11 MUSEA, to the west (local +x).
+  podium(b, x + 2.5, z + 0.5, 10, 5, 6.5, COLORS.landmark);
+  const sections: readonly { y0: number; y1: number; glow: number; tint: number; lit: number }[] = [
+    { y0: 5, y1: 13, glow: COOL, tint: 0xeef2ff, lit: 0.85 },
+    { y0: 13, y1: 21, glow: COOL, tint: 0xeef2ff, lit: 0.8 },
+    { y0: 21, y1: 35, glow: WARM, tint: 0xffe0a8, lit: 0.85 },
+    { y0: 35, y1: 42, glow: WARM_WHITE, tint: 0xfff0d0, lit: 0.55 },
+  ];
+  const taper = (y: number): number => 1 - 0.03 * ((y - 5) / 37);
+  const rings = [ring(plan, 5, taper(5), x, z), ...sections.map((s) => ring(plan, s.y1, taper(s.y1), x, z))];
+  b.body.add(loftGeometry(rings), 0x2c3242);
+  sections.forEach((s, k) => {
+    const style = randomStyle(b.rng, { lit: s.lit, floorOn: 0.95, bands: false, tint: s.tint, pitchX: 1.3, pitchY: 1.6, winW: 0.7 });
+    litFaces(b, rings[k]!, rings[k + 1]!, s.glow, 0.32, 0.26, (face) => {
+      addFacadeWindows(b.glow, face, style, b.rng);
+      if (face.bl.distanceTo(face.br) > 4) faceStripes(b, face, 5, 0.1, WHITE, 0.5);
+    }, 1);
+  });
+  // Sky gardens at the top of each office section: a green lit band round the tower.
+  for (const k of [1, 2]) {
+    loop(b, pushOut(rings[k]!, 0.06), 0.5, 0x3fae64, 0.85);
+  }
+  // The crown: a set-back glass lantern between two blades that carry on up from the end walls.
+  const top = 42;
+  const lantern = rectPlan(hw * 0.78, hd * 0.78, 0.08);
+  const lanternRings = [ring(lantern, top, 1, x, z), ring(lantern, top + 3, 1, x, z)];
+  b.body.add(loftGeometry(lanternRings), 0x2c3242);
+  litFaces(b, lanternRings[0]!, lanternRings[1]!, WARM_WHITE, 0.55, 0.45, undefined, 1);
+  const s = taper(top);
+  for (const side of [-1, 1]) {
+    const bx = x + side * (hw * s - 0.3);
+    const blade = [
+      v(bx - 0.3, top, z + hd * s),
+      v(bx + 0.3, top, z + hd * s),
+      v(bx + 0.3, top, z - hd * s),
+      v(bx - 0.3, top, z - hd * s),
+    ];
+    const bladeTop = blade.map((p) => p.clone().setY(top + 5 - (p.z < z ? 0 : 1.2)));
+    b.body.add(loftGeometry([blade, bladeTop]), 0x2c3242);
+    const outer = bx + side * 0.32;
+    litEdge(b.glow, v(outer, top - 6, z + hd * s), v(outer, top + 3.8, z + hd * s), 0.2, WARM_WHITE, 0.9);
+    litEdge(b.glow, v(outer, top + 3.8, z + hd * s), v(outer, top + 5, z - hd * s), 0.22, GOLD, 0.95);
+  }
+  loop(b, rings[rings.length - 1]!, 0.26, WARM_WHITE, 0.9);
+  b.glow.gem(x, top + 5.6, z, 0.3, 0xe0463c);
+  mirrorColumn(b, x, z - hd, [12, 24, 36], WARM, 1.1);
+  return { kind: "landmark", name: "Rosewood Hong Kong", x, z, halfWidth: hw, height: top + 5.6 };
+}
+
+/**
+ * The Peninsula Hong Kong: the cream 1928 hotel, an H in plan (a main block between two long wings) under hipped
+ * roofs, with a lit fountain in the forecourt on Salisbury Road. Behind it stands the 1994 tower, its top floors
+ * set back, under the helipad: a deck wider than the roof, lit round its edge, with a lit H in a ring.
  */
 export function peninsulaHotel(b: Builder, x: number, z: number): BuildingRecord {
+  const wallH = 7.2;
   const blocks = [
-    { cx: 0, cz: 0, w: 12, d: 6, h: 9 },
-    { cx: -7.5, cz: -4.5, w: 4.5, d: 13, h: 9 },
-    { cx: 7.5, cz: -4.5, w: 4.5, d: 13, h: 9 },
+    { cx: 0, cz: 0, w: 10, d: 4.6 },
+    { cx: -7.1, cz: 0, w: 4.2, d: 15 },
+    { cx: 7.1, cz: 0, w: 4.2, d: 15 },
   ];
   for (const blk of blocks) {
-    const plan: [number, number][] = [
-      [blk.w / 2, blk.d / 2],
-      [blk.w / 2, -blk.d / 2],
-      [-blk.w / 2, -blk.d / 2],
-      [-blk.w / 2, blk.d / 2],
-    ];
+    const plan = rectPlan(blk.w / 2, blk.d / 2);
     const lo = ring(plan, 0, 1, x + blk.cx, z + blk.cz);
-    const hi = ring(plan, blk.h, 1, x + blk.cx, z + blk.cz);
+    const hi = ring(plan, wallH, 1, x + blk.cx, z + blk.cz);
     b.body.add(loftGeometry([lo, hi]), COLORS.cream);
     // A hipped roof: the footprint rising to a short ridge along the long side.
-    const ridgeW = Math.max(0.2, blk.w / 2 - Math.min(blk.w, blk.d) / 2);
-    const ridgeD = Math.max(0.2, blk.d / 2 - Math.min(blk.w, blk.d) / 2);
-    const ridge: [number, number][] = [
-      [ridgeW, ridgeD],
-      [ridgeW, -ridgeD],
-      [-ridgeW, -ridgeD],
-      [-ridgeW, ridgeD],
-    ];
-    b.body.add(loftGeometry([ring(plan, blk.h, 1.04, x + blk.cx, z + blk.cz), ring(ridge, blk.h + 2.4, 1, x + blk.cx, z + blk.cz)]), COLORS.stone);
-    const style = randomStyle(b.rng, { lit: 0.95, floorOn: 1, bands: false, tint: 0xffe6a8, pitchX: 1.6, pitchY: 1.9 });
-    litFaces(b, lo, hi, WARM, 0.5, 0.4, (face) => addFacadeWindows(b.glow, face, style, b.rng), 1);
-    loop(b, hi, 0.3, GOLD, 0.95);
+    const m = Math.min(blk.w, blk.d) / 2;
+    const ridge = rectPlan(Math.max(0.2, blk.w / 2 - m), Math.max(0.2, blk.d / 2 - m));
+    const ridgeRing = ring(ridge, wallH + 1.6, 1, x + blk.cx, z + blk.cz);
+    b.body.add(loftGeometry([ring(plan, wallH, 1.04, x + blk.cx, z + blk.cz), ridgeRing]), 0x9a8e70);
+    // The ridge is lit gold, so the H shows from above.
+    const alongX = blk.w > blk.d;
+    const [r0, r1, r2, r3] = ridgeRing as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const ends = alongX ? [r0.clone().lerp(r1, 0.5), r2.clone().lerp(r3, 0.5)] : [r0.clone().lerp(r3, 0.5), r1.clone().lerp(r2, 0.5)];
+    litEdge(b.glow, ends[0]!.setY(wallH + 1.65), ends[1]!.setY(wallH + 1.65), 0.2, GOLD, 0.8);
+    const style = randomStyle(b.rng, { lit: 0.95, floorOn: 1, bands: false, tint: 0xffe2a0, pitchX: 1.35, pitchY: 1.6, winW: 0.6, winH: 0.9 });
+    litFaces(b, lo, hi, WARM, 0.55, 0.42, (face) => addFacadeWindows(b.glow, face, style, b.rng), 1);
+    loop(b, pushOut(hi, 0.05), 0.28, GOLD, 0.95);
   }
-  // The tower behind, with its helipad.
-  const plan = chamferedSquare(4.2, 0.8);
-  const lo = ring(plan, 0, 1, x, z + 7);
-  const hi = ring(plan, 28, 1, x, z + 7);
-  b.body.add(loftGeometry([lo, hi]), COLORS.cream);
-  const style = randomStyle(b.rng, { lit: 0.92, floorOn: 1, bands: false, tint: 0xffe6a8 });
-  litFaces(b, lo, hi, WARM, 0.44, 0.34, (face) => addFacadeWindows(b.glow, face, style, b.rng), 1);
-  loop(b, hi, 0.3, GOLD);
-  loop(b, ring(polygonOutline(12, 2.6), 28.15, 1, x, z + 7), 0.26, WARM_WHITE, 0.95);
-  return { kind: "landmark", name: "The Peninsula", x, z, halfWidth: 10, height: 28.2 };
+  // The fountain in the forecourt, between the wings on the harbour side.
+  loop(b, ring(polygonOutline(10, 1.6), 0.4, 1, x, z - 5.3), 0.24, GOLD, 0.95);
+  b.glow.gem(x, 0.9, z - 5.3, 0.4, WARM_WHITE);
+
+  // The tower behind, its top floors set back under the helipad.
+  const tz = z + 10.6;
+  const plan = rectPlan(3.8, 2.6, 0.12);
+  const rings = [ring(plan, 0, 1, x, tz), ring(plan, 25.4, 1, x, tz), ring(plan, 25.7, 0.9, x, tz), ring(plan, 27.6, 0.9, x, tz)];
+  b.body.add(loftGeometry(rings), COLORS.cream);
+  const style = randomStyle(b.rng, { lit: 0.92, floorOn: 1, bands: false, tint: 0xffe6a8, pitchX: 1.4, pitchY: 1.7, winW: 0.7 });
+  litFaces(b, rings[0]!, rings[1]!, WARM, 0.46, 0.34, (face) => addFacadeWindows(b.glow, face, style, b.rng), 1);
+  litFaces(b, rings[2]!, rings[3]!, WARM_WHITE, 0.6, 0.5, undefined, 1);
+  loop(b, pushOut(rings[1]!, 0.05), 0.26, GOLD, 0.95);
+  // The helipad deck.
+  const deckY = 27.9;
+  b.body.add(prim.box(7.8, 0.3, 6.4), COLORS.stone, { x, y: deckY - 0.15, z: tz });
+  loop(b, ring(rectPlan(3.95, 3.25), deckY + 0.02, 1, x, tz), 0.2, WARM_WHITE, 0.9);
+  loop(b, ring(polygonOutline(14, 2.5), deckY + 0.04, 1, x, tz), 0.2, GOLD, 0.95);
+  const pad = (x0: number, z0: number, x1: number, z1: number): void => {
+    b.glow.quad(v(x0, deckY + 0.05, z1), v(x1, deckY + 0.05, z1), v(x1, deckY + 0.05, z0), v(x0, deckY + 0.05, z0), WARM_WHITE, [0.95, 0.95, 0.95, 0.95]);
+  };
+  pad(x - 1.1, tz - 1.3, x - 0.7, tz + 1.3);
+  pad(x + 0.7, tz - 1.3, x + 1.1, tz + 1.3);
+  pad(x - 0.7, tz - 0.2, x + 0.7, tz + 0.2);
+  for (const sx of [-1, 1]) b.glow.gem(x + sx * 3.9, deckY + 0.3, tz + 3.2, 0.25, sx < 0 ? 0xe0463c : 0x3fd36a);
+  return { kind: "landmark", name: "The Peninsula", x, z, halfWidth: 9.3, height: deckY };
 }

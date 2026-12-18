@@ -12,7 +12,8 @@ src/
     facade.ts        Lit windows on building faces, including tapered faces; records windows the water can mirror
     building-kit.ts  Shared types for building code: Builder, BuildingRecord, BuildingKind
     outline.ts       Lit lines and rings that face the camera (X-braces, crowns, coloured outlines)
-    landmarks.ts     Two IFC, One IFC, Bank of China, Central Plaza, the Wheel, ICC, Harbour City, the Cultural Centre, K11 MUSEA, the Peninsula: lofted silhouettes, lit faces and signature lines
+    landmarks.ts     Two IFC, One IFC, Bank of China, Central Plaza, Cheung Kong Center II, The Henderson, the Wheel, ICC, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood, the Peninsula: lofted silhouettes, lit faces and signature lines
+    buildings.ts     ordinary buildings: six types, eight crowns, district mix of slim towers
     map.ts           The traced coastline in map pixels, the map calibration (pixels to longitude and latitude), landmark pixels and real coordinates
     shore.ts         A Shoreline from a traced polyline (z(x), mitred offsets, headings), the two shores, where the props stand (PLACES)
     skyline.ts       Island rows and Mid-Levels on the slopes, the Kowloon street grid with sight-line caps, streets and lamps, landmark placement, the Island ground

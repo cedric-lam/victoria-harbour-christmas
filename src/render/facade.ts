@@ -38,6 +38,8 @@ export interface WindowStyle {
   readonly lit: number;
   /** Lit floors are drawn as broken strips instead of single windows. */
   readonly bands: boolean;
+  /** Lit windows stacked in a column are drawn as one tall strip: the vertical look of a finned office tower. */
+  readonly columns?: boolean;
   /** The main window colour of the building. About one window in five uses another colour. */
   readonly tint: number;
 }
@@ -91,15 +93,28 @@ export function boxFaces(
   ];
 }
 
+/**
+ * A window pattern for one building. Most are a grid of single windows, of varied size and spacing; some are
+ * broken strips along each floor, some are tall strips up each column, and some are sparse, small and
+ * irregular, like flats with half the lights off.
+ */
 export function randomStyle(rng: Rng, overrides: Partial<WindowStyle> = {}): WindowStyle {
+  const pattern = rng.weighted([
+    { value: "grid" as const, weight: 58 },
+    { value: "bands" as const, weight: 18 },
+    { value: "columns" as const, weight: 14 },
+    { value: "sparse" as const, weight: 10 },
+  ]);
+  const sparse = pattern === "sparse";
   return {
-    pitchX: rng.range(1.5, 1.9),
-    pitchY: rng.range(1.7, 2.1),
-    winW: 0.95,
-    winH: 1.1,
+    pitchX: sparse ? rng.range(1.3, 1.6) : rng.range(1.45, 2.0),
+    pitchY: sparse ? rng.range(1.5, 1.8) : rng.range(1.65, 2.15),
+    winW: sparse ? rng.range(0.6, 0.75) : rng.range(0.75, 1.15),
+    winH: sparse ? rng.range(0.7, 0.85) : rng.range(0.85, 1.25),
     floorOn: rng.range(0.78, 0.99),
-    lit: rng.range(0.6, 0.94),
-    bands: rng.chance(0.2),
+    lit: sparse ? rng.range(0.35, 0.55) : rng.range(0.6, 0.94),
+    bands: pattern === "bands",
+    columns: pattern === "columns",
     tint: rng.weighted(WINDOW_COLORS),
     ...overrides,
   };
@@ -129,6 +144,11 @@ export function addFacadeWindows(
   if (rows < 1) return;
 
   tmpUp.copy(tl).sub(bl).add(tr).sub(br).normalize();
+
+  if (style.columns && !style.bands) {
+    addColumnWindows(glow, face, style, rng, rows, height, marginY, mirrorOut);
+    return;
+  }
 
   for (let r = 0; r < rows; r++) {
     if (!rng.chance(style.floorOn)) continue;
@@ -174,6 +194,56 @@ export function addFacadeWindows(
           color,
           strength,
         });
+      }
+    }
+  }
+}
+
+/** Tall strips up each column of windows, broken where a run of floors is dark. */
+function addColumnWindows(
+  glow: VertexBatch,
+  face: Face,
+  style: WindowStyle,
+  rng: Rng,
+  rows: number,
+  height: number,
+  marginY: number,
+  mirrorOut?: WindowLight[],
+): void {
+  const { bl, br, tl, tr, normal } = face;
+  const width = Math.min(bl.distanceTo(br), tl.distanceTo(tr));
+  const cols = Math.floor((width - 1.6) / style.pitchX);
+  if (cols < 1) return;
+  const edge = (width - cols * style.pitchX) / 2;
+  const left = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const strip = (c: number, r0: number, r1: number): void => {
+    const v0 = (marginY + r0 * style.pitchY + 0.2) / height;
+    const v1 = (marginY + r1 * style.pitchY - 0.2) / height;
+    const vm = (v0 + v1) / 2;
+    left.lerpVectors(bl, tl, vm);
+    right.lerpVectors(br, tr, vm);
+    const w = left.distanceTo(right);
+    const uc = (edge + (c + 0.5) * style.pitchX) / w;
+    const half = (style.winW * 0.32) / w;
+    const span = (v1 - v0) * height;
+    const color = rng.chance(0.85) ? style.tint : rng.weighted(WINDOW_COLORS);
+    const strength = rng.range(0.6, 0.85);
+    pushWindow(glow, left, right, uc - half, uc + half, normal, tmpUp, span, color, strength);
+    if (mirrorOut && face.facesHarbour) {
+      tmpCentre.lerpVectors(left, right, uc);
+      if (glow.placement) tmpCentre.applyMatrix4(glow.placement);
+      mirrorOut.push({ x: tmpCentre.x, y: tmpCentre.y, z: tmpCentre.z, width: style.winW * 0.6, color, strength });
+    }
+  };
+  for (let c = 0; c < cols; c++) {
+    let start = -1;
+    for (let r = 0; r <= rows; r++) {
+      const on = r < rows && rng.chance(style.lit * style.floorOn + 0.08);
+      if (on && start < 0) start = r;
+      if (!on && start >= 0) {
+        strip(c, start, r);
+        start = -1;
       }
     }
   }

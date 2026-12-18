@@ -80,10 +80,11 @@ const LAYERS: readonly LayerSpec[] = [
     name: "Kowloon hills",
     shore: KOWLOON_SHORE,
     side: 1,
-    // Low and far back: from the lowest camera angle these must still clear the tree and the clock tower.
-    frontOffset: 96,
-    ridgeOffset: 118,
-    backOffset: 160,
+    // Low and far back, behind the whole street grid: from the lowest camera angle these must still clear the
+    // tree and the clock tower, and they must not bury the northern blocks of the city.
+    frontOffset: 188,
+    ridgeOffset: 212,
+    backOffset: 250,
     baseHeight: 3,
     peaks: [
       { x: -120, height: 6, width: 70 },

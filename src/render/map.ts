@@ -110,9 +110,12 @@ export const LANDMARK_PX = {
   // Tsim Sha Tsui peninsula, Kowloon. The clock tower and the tree stand on the tip, facing the Island.
   clockTower: [462, 291],
   tree: [440, 284],
-  culturalCentre: [482, 293],
-  k11Musea: [512, 292],
-  peninsulaHotel: [495, 262],
+  // Along the waterfront east of the clock tower: the Cultural Centre, then Victoria Dockside (K11 MUSEA on the
+  // promenade, the Rosewood tower behind it). The Peninsula stands across Salisbury Road, north of the Cultural Centre.
+  culturalCentre: [482, 295],
+  k11Musea: [514, 284],
+  rosewood: [527, 272],
+  peninsulaHotel: [485, 263],
   harbourCity: [402, 253],
   // West Kowloon: ICC, directly across the harbour from Two IFC.
   icc: [355, 172],
@@ -121,6 +124,11 @@ export const LANDMARK_PX = {
   oneIfc: [347, 409],
   observationWheel: [364, 392],
   bankOfChina: [363, 467],
+  // East of Bank of China: Cheung Kong Center II on Harcourt Road, nearer the water, and The Henderson on Murray
+  // Road behind it. Both are moved east of their real places (by about 160 m and 180 m) so that neither stands in
+  // front of Bank of China, or of each other, from the default view.
+  henderson: [391, 458],
+  cheungKongCenterII: [382, 441],
   centralPlaza: [492, 466],
   victoriaPeak: [235, 508],
   // The Star Ferry crosses from the pier at the tip to the Central piers. This is the middle of its route.
@@ -141,14 +149,29 @@ export const LANDMARK_GEO = {
   peninsulaHotel: [114.1722, 22.2953],
   // The middle of the complex, which runs along the west coast from the Gateway to Ocean Terminal.
   harbourCity: [114.1648, 22.2972],
+  // Rosewood Hong Kong, in the Victoria Dockside tower (the tower's office floors are K11 ATELIER).
+  rosewood: [114.17581, 22.2947],
   icc: [114.16, 22.3037],
   twoIfc: [114.1582, 22.2855],
   oneIfc: [114.1593, 22.2848],
   observationWheel: [114.161, 22.2865],
   bankOfChina: [114.1613, 22.2791],
   centralPlaza: [114.1731, 22.2795],
+  henderson: [114.1621333, 22.2801722],
+  // An estimate: no published coordinates were found for 10 Harcourt Road (the former Hutchison House), so this is
+  // read off the map, on Harcourt Road just north of The Henderson.
+  cheungKongCenterII: [114.1617, 22.281],
   victoriaPeak: [114.1496, 22.2759],
 } as const satisfies Record<string, readonly [number, number]>;
+
+/**
+ * The Avenue of Stars: the promenade along the water from the Cultural Centre's east end (map x 500) to the
+ * InterContinental Grand Stanford in Tsim Sha Tsui East (map x 560), as world x. East is smaller x.
+ */
+export const AVENUE_OF_STARS = { fromX: (MAP_ORIGIN.x - 500) * MAP_SCALE, toX: (MAP_ORIGIN.x - 560) * MAP_SCALE } as const;
+
+/** Landmarks whose real position is an estimate, not a published coordinate. */
+export const APPROXIMATE_GEO: ReadonlySet<keyof typeof LANDMARK_GEO> = new Set(["cheungKongCenterII"]);
 
 /** A longitude and latitude as a map pixel, using the calibration at the top of this file. */
 export function geoToMap(lon: number, lat: number): MapPoint {

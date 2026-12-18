@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { WORLD } from "./render/config";
-import { geoToMap, LANDMARK_GEO, toMap } from "./render/map";
+import { APPROXIMATE_GEO, geoToMap, LANDMARK_GEO, toMap } from "./render/map";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES } from "./render/shore";
 import type { HarbourRenderer } from "./render/harbour-renderer";
 import { checkProportions } from "./render/proportions";
@@ -160,6 +160,9 @@ export function createDevTools(renderer: HarbourRenderer) {
         "Cultural Centre": "culturalCentre",
         "K11 MUSEA": "k11Musea",
         "The Peninsula": "peninsulaHotel",
+        "Rosewood Hong Kong": "rosewood",
+        "The Henderson": "henderson",
+        "Cheung Kong Center II": "cheungKongCenterII",
       };
       const rows = renderer.harbour.metrics.buildings
         .filter((b) => b.kind === "landmark" || b.kind === "attraction")
@@ -173,6 +176,9 @@ export function createDevTools(renderer: HarbourRenderer) {
             placedMap: `${Math.round(p.mx)},${Math.round(p.my)}`,
             realMap: real ? `${Math.round(real[0])},${Math.round(real[1])}` : "",
             offsetPx: real ? Math.round(Math.hypot(p.mx - real[0], p.my - real[1])) : 0,
+            // The map is about 9.4 metres per pixel.
+            offsetM: real ? Math.round(Math.hypot(p.mx - real[0], p.my - real[1]) * 9.4) : 0,
+            realIsEstimate: key ? APPROXIMATE_GEO.has(key) : false,
             height: +b.height.toFixed(1),
           };
         });
