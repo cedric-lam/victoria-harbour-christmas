@@ -1,0 +1,40 @@
+# Session 1: Static scene - Tasks
+
+- [x] 1. Project setup
+  - [x] 1.1 `package.json`, `tsconfig.json`, `index.html`, `.gitignore`; `three`, `vite`, `typescript`, `@types/three` (same versions as tower-defence)
+  - _Requirements: R9_
+- [x] 2. Geometry helpers
+  - [x] 2.1 `rng.ts`, `geometry.ts` (Shape, VertexBatch, gable), `facade.ts`
+  - _Requirements: R2.1, R9.3_
+- [x] 3. Far shore
+  - [x] 3.1 `skyline.ts`: three rows, four styles, three landmarks, far shore ground and lamps
+  - [x] 3.2 `hills.ts`: two layers, height lookup, strings of lights
+  - _Requirements: R2_
+- [x] 4. Near shore
+  - [x] 4.1 `promenade.ts`: ground, quay, railing, lamp posts, clock tower
+  - [x] 4.2 `tree.ts`: body, star, instanced lights
+  - _Requirements: R3_
+- [x] 5. Ferry and water
+  - [x] 5.1 `ferry.ts`
+  - [x] 5.2 `water.ts`: surface and the additive light layer
+  - _Requirements: R5, R6_
+- [x] 6. Camera, sky, renderer, HUD
+  - [x] 6.1 `camera-rig.ts` with limits and resize fit
+  - [x] 6.2 `sky.ts`, `harbour-renderer.ts` (draw on demand), `hud.ts`
+  - _Requirements: R1.4, R7, R8, R9.2_
+- [x] 7. Proportions
+  - [x] 7.1 `proportions.ts` and `dev-tools.ts`, measured from built geometry
+  - _Requirements: R4_
+- [x] 8. Verify
+  - [x] 8.1 `npm run build` passes
+  - [x] 8.2 Headless render, no console errors, 14 draw calls and about 23,000 triangles
+  - [x] 8.3 `harbour.proportions()` all PASS
+  - [x] 8.4 Screenshots at default view and camera limits; found and fixed the roof placement bug and the missing ground at the screen edge
+  - [x] 8.7 Review round 2 (reference photo): high oblique aerial view with both shores in frame (`harbour.framing()` checks this), five dense rows, Two IFC 86 vs next tallest 52, haze, orange windows, neon caps, pink and orange glints, tree halo
+  - [x] 8.10 Review round 5: solid land polygons; Kowloon street grid with sight-line caps; Mid-Levels on the slopes; streets and lamps; Kowloon Bay water with the Kai Tak runway as its own strip; landmarks rebuilt as lofted silhouettes (`loftGeometry`); dark roofs and a dim grey sky light; broken warm shimmer on the water
+  - [x] 8.9 Review round 4: coastline traced from the map into polygons (`map.ts`, `shore.ts`); landmarks at their real positions (`LANDMARK_GEO`); ICC, Harbour City, Cultural Centre, K11 MUSEA, the Peninsula; dense lit Kowloon rows; solid lit landmarks; brighter palette; bigger tree and plaza; reframed camera; `?map` top-down view; `harbour.landmarks()`
+  - [x] 8.8 Review round 3: curved shorelines (`shore.ts`) with the water, land, promenade, buildings and hills built from them; Kowloon peninsula and Island arc; Kowloon low-rise and hills; natural night palette; wheel zoom fixed (root cause: draw-on-demand lost the controls' own update) and measured with real wheel events; `harbour.shores()`; perspective camera measured and not adopted
+  - [x] 8.6 Review round 1: harbour widened from 92 to 225 units and the camera lowered (water share 47%); Hong Kong landmarks (`landmarks.ts`, `outline.ts`): Two IFC, One IFC, Bank of China, Central Plaza, Observation Wheel, coloured outlines, Victoria Peak, cream clock tower; `harbour.framing()`
+  - [x] 8.11 Review round 6: Cheung Kong Center II, The Henderson and Rosewood Hong Kong (Victoria Dockside) added at their mapped positions; K11 MUSEA terraces, the Peninsula, Harbour City, the Cultural Centre roofs and the clock tower refined; Avenue of Stars lighting; six Island rows and four Mid-Levels rows with stepped slabs; tighter Kowloon grid to z = 176 with the Kowloon hills moved back; `buildings.ts` with six building types, eight crowns and four window patterns; slim towers by district; triangle limit raised to 120,000 (106,188 now, 14 draw calls)
+  - [ ] 8.5 User checks smoothness and look on the Surface Laptop 4 (cannot be done in the sandbox)
+  - _Requirements: R1 to R9, Acceptance test_

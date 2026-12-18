@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Victoria Harbour Christmas</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #02040a; font-family: system-ui, sans-serif; }
+      #sky, #app { position: fixed; inset: 0; }
+      #sky { display: block; }
+      #app canvas { display: block; }
+      /* All text is dim on purpose: dark blue-grey on a dark sky, nothing bright. */
+      #caption, #stats {
+        position: fixed; left: 14px; z-index: 10; pointer-events: none; user-select: none;
+        font-size: 12px; letter-spacing: 0.04em; color: #4a5a7a; opacity: 0.75;
+      }
+      #caption { bottom: 12px; }
+      #stats { bottom: 32px; color: #3f4e6c; }
+    </style>
+  </head>
+  <body>
+    <canvas id="sky"></canvas>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
