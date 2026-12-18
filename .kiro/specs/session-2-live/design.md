@@ -33,9 +33,20 @@
 - A look-ahead scheduler runs every 100 ms and schedules notes 0.5 s ahead on the audio clock.
 - The `AudioContext` is created in `start()`, from the button's click. `stop()` cancels scheduled gain, ramps to 0 in 10 ms, stops the scheduler and suspends the context 60 ms later.
 
+## Camera panning (`camera-rig.ts`, `CAMERA.pan`)
+
+- The controls were already there in OrbitControls: right button `PAN`, two fingers `DOLLY_PAN`, ground-plane panning (`screenSpacePanning = false`), so the orbit centre slides over y = 0. `panSpeed` is now 1, so the ground moves with the pointer across the screen.
+- The old fixed box (±90 by ±60 round the start) is replaced by `panLimits()`, which is worked out from the frame at the current zoom and angle on every `change` event and on resize:
+  - Along x: `reach = min(250, 370 - frameHalfWidth)`. Zoomed out the frame is wide, so the reach is shorter (200 at zoom 1, 125 at 0.7, 250 at 4).
+  - Across: from the Island shore at that x minus `inland`, to the Kowloon shore plus `inland`. `inland = 0.45 × nearestHalf × sqrt(cos²az + sin²az·sin²el) / sin el`. A shore running along x shows on screen that far from the orbit centre. `nearestHalf` is the frame's lower half-height, which is shorter than the upper by `frameShift`. That shift does not scale with zoom, which matters at zoom 4. The result is capped at 150 units south and 200 north of the start.
+  - y is pinned to the ground. The camera is kept at least 150 above the water, although the 24-degree floor already keeps it at 211 or more.
+- Zooming in close to the edge of the limits pulls the orbit centre back towards the water, because the limits close in as the frame shrinks.
+- `setView` (dev tools) drops any damping still easing out, so a scripted view lands exactly.
+- Measured (`harbour.harbourInView()`, water share of a 24 by 16 grid of screen rays): at every pan limit tried, from zoom 0.7 to 4, azimuth -7 and 55, and elevation 24 and 46, at least 9.6% of the screen is still harbour.
+
 ## HUD
 
-The bottom-right corner has two dim buttons (`#toggle-snow`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption adds "click the tree".
+The bottom-right corner has two dim buttons (`#toggle-snow`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
 
 ## Draw calls
 

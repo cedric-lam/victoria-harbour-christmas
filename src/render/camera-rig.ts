@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { CAMERA } from "./config";
+import { CAMERA, WORLD } from "./config";
+import { ISLAND_SHORE, KOWLOON_SHORE } from "./shore";
 
 const DEG = Math.PI / 180;
 
 /**
- * An orthographic camera on an orbit rig. The view starts isometric-leaning (like tower-defence)
- * and the user can orbit, pan a little and zoom with the wheel. All limits come from `CAMERA`:
- * the camera cannot dip below a minimum elevation, so it never goes near or under the water.
+ * An orthographic camera on an orbit rig. Left-drag orbits, right-drag (or a two-finger drag on touch) pans over
+ * the ground, the wheel (or a pinch) zooms. All limits come from `CAMERA`: the camera cannot dip below a minimum
+ * elevation, so it never goes near or under the water, and the pan is held where the harbour stays on screen.
  */
 export class CameraRig {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, CAMERA.near, CAMERA.far);
@@ -25,8 +26,9 @@ export class CameraRig {
     c.rotateSpeed = 0.55;
     // One wheel notch (100 units) zooms by about 12%, so the whole range takes about a dozen notches.
     c.zoomSpeed = 2.2;
-    c.panSpeed = 0.8;
-    // Panning slides over the ground plane, not up and down the screen.
+    c.panSpeed = CAMERA.pan.speed;
+    // Panning slides the orbit centre over the ground plane: dragging up or down moves the view up or down the
+    // harbour, and the centre never lifts off the ground or sinks under the water.
     c.screenSpacePanning = false;
 
     c.minZoom = CAMERA.zoomMin;
@@ -56,17 +58,56 @@ export class CameraRig {
     this.camera.lookAt(t);
   }
 
-  /** Keeps the orbit centre inside the panning box, moving the camera with it. */
+  /**
+   * How far the orbit centre may stand back from a shore, measured across the shore on the ground, so the shore
+   * still crosses the frame at `share` of the way from the middle to its nearest edge. A shore running along x
+   * shows on screen as a line `d * sin(el) / sqrt(cos(az)^2 + sin(az)^2 sin(el)^2)` from the orbit centre. The
+   * nearest edge of the frame is below it: `frameShift` lifts the frame by a fixed amount that does not shrink with
+   * the zoom, so the orbit centre sits that far below the middle of the frame at every zoom.
+   */
+  private reachFromShore(share: number): number {
+    const cam = this.camera;
+    const lowerHalf = Math.max(4, (cam.top - cam.bottom) / 2 / cam.zoom - (cam.top + cam.bottom) / 2);
+    const halfWidth = (cam.right - cam.left) / 2 / cam.zoom;
+    const nearest = Math.min(lowerHalf, halfWidth);
+    const el = Math.max(CAMERA.minElevationDeg, this.elevationDeg) * DEG;
+    const az = this.azimuthDeg * DEG;
+    const e = Math.sin(el);
+    const across = Math.sqrt(Math.cos(az) ** 2 + Math.sin(az) ** 2 * e * e);
+    return (share * nearest * across) / e;
+  }
+
+  /** Where the orbit centre may be: the limits of the pan, at the current zoom and angle. */
+  panLimits(x = this.controls.target.x): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    const pan = CAMERA.pan;
+    const halfWidth = (this.camera.right - this.camera.left) / 2 / this.camera.zoom;
+    // Along the harbour: stop before the frame runs off the end of the scenery, and never beyond `maxX`.
+    const reachX = Math.max(0, Math.min(pan.maxX, pan.edgeX - halfWidth));
+    const minX = this.home.x - reachX;
+    const maxX = this.home.x + reachX;
+    const cx = THREE.MathUtils.clamp(x, minX, maxX);
+    // Across it: no further inland from either shore than the frame can show, so the water stays in view.
+    const inland = this.reachFromShore(pan.keepWater);
+    const minZ = Math.max(ISLAND_SHORE.zAt(cx) - inland, this.home.z - pan.maxSouth);
+    const maxZ = Math.min(KOWLOON_SHORE.zAt(cx) + inland, this.home.z + pan.maxNorth);
+    return { minX, maxX, minZ, maxZ: Math.max(minZ, maxZ) };
+  }
+
+  /** Keeps the orbit centre inside the pan limits and on the ground, moving the camera with it. */
   private clampTarget(): void {
     const t = this.controls.target;
-    const limit = CAMERA.panLimit;
-    const x = THREE.MathUtils.clamp(t.x, this.home.x - limit.x, this.home.x + limit.x);
-    const y = THREE.MathUtils.clamp(t.y, this.home.y - limit.y, this.home.y + limit.y);
-    const z = THREE.MathUtils.clamp(t.z, this.home.z - limit.z, this.home.z + limit.z);
-    if (x === t.x && y === t.y && z === t.z) return;
+    const limits = this.panLimits();
+    const x = THREE.MathUtils.clamp(t.x, limits.minX, limits.maxX);
+    const z = THREE.MathUtils.clamp(t.z, limits.minZ, limits.maxZ);
+    const y = this.home.y;
     const shift = new THREE.Vector3(x - t.x, y - t.y, z - t.z);
-    t.add(shift);
-    this.camera.position.add(shift);
+    if (shift.lengthSq() > 0) {
+      t.add(shift);
+      this.camera.position.add(shift);
+    }
+    // The elevation limit already keeps the camera hundreds of units up; this is a guard for any future change.
+    const minY = WORLD.waterY + CAMERA.pan.minCameraHeight;
+    if (this.camera.position.y < minY) this.camera.position.y = minY;
   }
 
   /** Fits the frustum to the window. A narrow window gets a taller view so the harbour stays in frame. */
@@ -80,10 +121,16 @@ export class CameraRig {
     cam.top = CAMERA.frameShift + viewHeight / 2;
     cam.bottom = CAMERA.frameShift - viewHeight / 2;
     cam.updateProjectionMatrix();
+    // A smaller window shows less ground, so the pan limits close in.
+    this.clampTarget();
   }
 
   /** Moves the camera to a given angle and zoom. Used by the dev tools to check the limits. */
   setView(azimuthDeg: number, elevationDeg: number, zoom = 1): void {
+    // Drop any orbit or pan still easing out from the last drag, so the view lands exactly where asked.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
     this.controls.target.copy(this.home);
     this.placeCamera(azimuthDeg, elevationDeg);
     this.camera.zoom = zoom;

@@ -20,6 +20,11 @@
   - [x] 5.1 `audio/music-box.ts`: music-box Silent Night, look-ahead scheduler, instant mute
   - [x] 5.2 HUD button, off by default, no audio context until clicked
   - _Requirements: R4_
+- [x] 7. Camera panning (review 1)
+  - [x] 7.1 Zoom- and angle-aware pan limits that keep the harbour on screen; orbit centre on the ground; camera above the water
+  - [x] 7.2 Hint text mentions pan; README controls table
+  - [x] 7.3 Real input: right-drag pans, left-drag orbits, wheel zooms, two-finger touch drag pans, pan stops at the limits (harbour still on screen), tree click works and no drag misfires
+  - _Requirements: R6_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

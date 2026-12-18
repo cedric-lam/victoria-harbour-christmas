@@ -29,7 +29,7 @@ export class Hud {
     caption.id = "caption";
     caption.textContent = options.mapView
       ? "Victoria Harbour \u00b7 straight down, north up, at the scale of the traced map \u00b7 remove ?map to return"
-      : "Victoria Harbour \u00b7 drag to look around \u00b7 scroll to zoom \u00b7 click the tree";
+      : "Victoria Harbour \u00b7 drag to orbit \u00b7 right-drag or two-finger drag to pan \u00b7 scroll or pinch to zoom \u00b7 click the tree";
     parent.appendChild(caption);
 
     const controls = document.createElement("div");

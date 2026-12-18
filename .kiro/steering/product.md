@@ -16,7 +16,7 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 | Ferry | Star Ferry, green and white, simple low-poly hull and two decks. It sails back and forth between the Tsim Sha Tsui and Central piers on a gentle arc, pausing at each, with a wake. It never touches land (`harbour.ferryCheck()`). |
 | Live features | Gentle falling snow (on by default, off for reduced motion), the tree light show on click, music-box music (off until the user turns it on). |
 | Water | Dark, with subtle light streaks under the skyline and spill from the tree and lamps. |
-| Camera | Orthographic, isometric-leaning three-quarter view (like tower-defence). Orbit, limited pan, wheel zoom, never under the water. |
+| Camera | Orthographic, isometric-leaning three-quarter view (like tower-defence). Left-drag orbits, right-drag or two-finger drag pans (clamped so the harbour stays on screen), wheel or pinch zooms, never under the water. |
 | UI | Dim and minimal. No bright or white interface elements. The user finds bright screens painful. |
 | Assets | None. Everything is generated from primitives and code. |
 | Performance | Runs on a Surface Laptop 4. Low draw calls (merge or instance). Report draw calls and triangles each session. |

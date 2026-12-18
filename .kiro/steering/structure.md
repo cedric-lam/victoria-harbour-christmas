@@ -29,7 +29,7 @@ src/
     water.ts         Water surface, and the additive light layer (streaks and pools)
     proportions.ts   Checks the tree against the buildings, using heights measured from the built scene
     harbour-scene.ts Builds everything, owns the materials and lights, exposes named `parts` and `metrics`
-    camera-rig.ts    Orthographic camera, orbit limits, pan clamp, fit on resize
+    camera-rig.ts    Orthographic camera, orbit limits, zoom- and angle-aware pan limits that keep the harbour on screen, fit on resize
     sky.ts           Gradient and stars on a 2D canvas behind the WebGL canvas
     harbour-renderer.ts WebGL renderer, the frame loop step (dt, update, draw while moving), tree hit test, render stats
   ui/

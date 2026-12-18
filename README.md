@@ -15,9 +15,9 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 
 | Action | How |
 | --- | --- |
-| Look around | Left-drag |
-| Pan (limited) | Right-drag |
-| Zoom | Mouse wheel (about 12% a notch) |
+| Orbit | Left-drag (one-finger drag on touch) |
+| Pan | Right-drag (two-finger drag on touch). It stops before the harbour can leave the screen. |
+| Zoom | Mouse wheel (about 12% a notch), or pinch |
 | Light show | Click or tap the Christmas tree; click again to stop |
 | Snow | The dim "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
 | Music | The dim "Music" button, bottom right (off until you click it) |
@@ -40,6 +40,8 @@ harbour.stats()         // draw calls and triangles
 harbour.ferry()         // where the ferry is and what it is doing
 harbour.ferryCheck()    // sails a whole round trip and checks the hull never touches land
 harbour.live()          // snow, tree show, music and click state
+harbour.harbourInView() // how much of the screen is water, and the camera height
+harbour.limits()        // drives the camera and the pan past every limit and reports where they stopped
 ```
 
 ## Session 2: live

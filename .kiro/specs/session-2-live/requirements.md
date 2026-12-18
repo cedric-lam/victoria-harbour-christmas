@@ -28,6 +28,14 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 2. The music SHALL be synthesised with WebAudio, with no audio files: a soft music-box tune, looping, at a modest volume.
 3. Turning it off SHALL be instant (a 10 ms fade to avoid a click), after which the audio context is suspended.
 
+### R6. Camera panning (added after the first review)
+
+1. Right-drag, and a two-finger drag on touch, SHALL pan the view up, down, left and right over the ground. Left-drag still orbits, and the wheel and pinch still zoom.
+2. A pan or orbit drag SHALL never start or stop the tree light show. A click or tap on the tree still does, wherever the view has been panned.
+3. The pan SHALL be clamped so the harbour cannot be lost off-screen. The orbit centre stays within 250 units of the harbour's middle along it, and stops before the side of the frame passes the end of the scenery. Across the harbour, it stays close enough to the water that the nearest shore sits no more than 45% of the way from the frame's middle to its edge, at the current zoom and angle. It never goes further than 150 units south or 200 north of the start.
+4. The orbit centre SHALL stay on the ground (y = 0), and the camera SHALL stay above the water (the elevation floor keeps it at least 211 units up, and a guard keeps it at least 150 up).
+5. The on-screen hint SHALL mention panning.
+
 ### R5. Performance
 
 1. At most about 20 draw calls. Snow and the ferry's wake add one each (16 in the default view); the tree show's glow and sparkles add two more only while the show is on (18).

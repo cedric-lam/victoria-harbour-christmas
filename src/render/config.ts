@@ -148,8 +148,28 @@ export const CAMERA = {
   maxElevationDeg: 62,
   /** The user can swing this far left and right of straight-on. */
   maxAzimuthDeg: 62,
-  /** Where the orbit target may be panned to, as half-extents around the start. */
-  panLimit: { x: 90, y: 24, z: 60 },
+  /**
+   * Panning (right-drag, or two-finger drag on touch) slides the orbit centre over the ground. It is kept where the
+   * harbour cannot be lost off-screen: along the harbour within `maxX` of its middle, and never so far inland that
+   * the nearest shore sits more than `keepWater` of the way from the middle of the frame to its edge, at the
+   * current zoom and angle. Zoomed in, the frame is small, so the centre stays close to the water; zoomed out, it
+   * can roam further inland.
+   */
+  pan: {
+    /** Furthest the orbit centre may go east (negative x) or west along the harbour. */
+    maxX: 250,
+    /** Panning along the harbour stops when the side of the frame reaches this far from the middle: the scenery ends at 380. */
+    edgeX: 370,
+    /** How far from the middle of the frame towards its edge the nearest shore may sit at the pan limit. */
+    keepWater: 0.45,
+    /** And never further than this towards the Island hills (-z) or into Kowloon (+z) from the start, so the frame stays on built scenery. */
+    maxSouth: 150,
+    maxNorth: 200,
+    /** The camera stays at least this high above the water, whatever the pan and orbit. */
+    minCameraHeight: 150,
+    /** 1 moves the ground with the mouse, across the screen. */
+    speed: 1,
+  },
 } as const;
 
 /** Cap on the device pixel ratio. A 2x laptop screen would otherwise draw four times the pixels. */

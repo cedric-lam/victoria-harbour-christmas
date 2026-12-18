@@ -239,6 +239,16 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
       out.targetX = controls.target.x;
       out.targetY = controls.target.y;
       out.targetZ = controls.target.z;
+      const limits = rig.panLimits();
+      out.panMinX = +limits.minX.toFixed(1);
+      out.panMaxX = +limits.maxX.toFixed(1);
+      out.panMinZ = +limits.minZ.toFixed(1);
+      out.panMaxZ = +limits.maxZ.toFixed(1);
+      controls.target.set(-500, -500, -500);
+      controls.update();
+      out.targetFarSideX = controls.target.x;
+      out.targetFarSideY = controls.target.y;
+      out.targetFarSideZ = controls.target.z;
       rig.setView(20, 35, 1);
       redraw();
       return out;
@@ -377,6 +387,34 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         maxTurnDegPerSecond: +maxTurn.toFixed(1),
         maxSpeedChangePerStep: +maxSpeedJump.toFixed(3),
         crossingSeconds: FERRY.crossingSeconds,
+      };
+    },
+
+    /**
+     * How much of the harbour is on screen: a 24 by 16 grid of points across the frame is cast down onto the water
+     * plane, and each counts as water if it lands between the two traced shores. Also says whether the orbit centre
+     * is over the water and how high the camera is.
+     */
+    harbourInView() {
+      const cam = renderer.activeCamera;
+      cam.updateMatrixWorld();
+      const ray = new THREE.Raycaster();
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WORLD.waterY);
+      const hit = new THREE.Vector3();
+      let water = 0;
+      let total = 0;
+      for (let i = 0; i < 24; i++) {
+        for (let j = 0; j < 16; j++) {
+          ray.setFromCamera(new THREE.Vector2(-1 + (2 * (i + 0.5)) / 24, -1 + (2 * (j + 0.5)) / 16), cam);
+          total++;
+          if (ray.ray.intersectPlane(plane, hit) && hit.z > ISLAND_SHORE.zAt(hit.x) && hit.z < KOWLOON_SHORE.zAt(hit.x)) water++;
+        }
+      }
+      const t = renderer.rig.controls.target;
+      return {
+        waterOnScreenPct: +((water / total) * 100).toFixed(1),
+        targetOverWater: t.z > ISLAND_SHORE.zAt(t.x) && t.z < KOWLOON_SHORE.zAt(t.x),
+        cameraY: +cam.position.y.toFixed(1),
       };
     },
 
