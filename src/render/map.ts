@@ -133,6 +133,10 @@ export const LANDMARK_PX = {
   victoriaPeak: [235, 508],
   // The Star Ferry crosses from the pier at the tip to the Central piers. This is the middle of its route.
   ferryMid: [396, 346],
+  // The two Star Ferry piers, on the water's edge: Tsim Sha Tsui, west of the clock tower, and Central Pier 7,
+  // just west of the Observation Wheel.
+  ferryPierTst: [432, 301],
+  ferryPierCentral: [349, 384],
 } as const satisfies Record<string, MapPoint>;
 
 /**

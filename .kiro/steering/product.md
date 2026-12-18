@@ -13,7 +13,8 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 | Far shore | Hong Kong Island, dense (five rows that follow the shore), with Two IFC clearly the tallest (86, at least 1.5x the next tallest Island building), One IFC, Bank of China Tower (triangular columns, lit X-braces), Central Plaza (triangular tower, stepped pyramid roof, spire), the Observation Wheel on the Central waterfront, Cheung Kong Center II (stepped, tapering top) and The Henderson (curved, no corners) east of Bank of China, all solid lit in white and gold. Seen from Tsim Sha Tsui, Central Plaza is on the left and Two IFC on the right. Kowloon is equally dense, with ICC (93% of Two IFC) straight across from Two IFC, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood (Victoria Dockside) and the Peninsula. Hills behind with the Peak and strings of small lights. |
 | Near shore | The Tsim Sha Tsui peninsula: a promenade wrapped round its tip with the cream clock tower (clock face, pyramid top), lamp posts, red, gold and green railing lights and exactly ONE Christmas tree, facing the Island, in a big lit plaza. Dense Kowloon buildings behind and on both flanks. |
 | Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()` and `harbour.framing()`. |
-| Ferry | Star Ferry, green and white, simple low-poly hull and two decks. |
+| Ferry | Star Ferry, green and white, simple low-poly hull and two decks. It sails back and forth between the Tsim Sha Tsui and Central piers on a gentle arc, pausing at each, with a wake. It never touches land (`harbour.ferryCheck()`). |
+| Live features | Gentle falling snow (on by default, off for reduced motion), the tree light show on click, music-box music (off until the user turns it on). |
 | Water | Dark, with subtle light streaks under the skyline and spill from the tree and lamps. |
 | Camera | Orthographic, isometric-leaning three-quarter view (like tower-defence). Orbit, limited pan, wheel zoom, never under the water. |
 | UI | Dim and minimal. No bright or white interface elements. The user finds bright screens painful. |
@@ -24,12 +25,12 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 
 | Session | Scope | Status |
 | --- | --- | --- |
-| 1 | Static scene: composition and proportions | In review |
-| 2 | Falling snow (toggle), ferry crossing back and forth, click the tree for a light show, music (default off) | Not started |
+| 1 | Static scene: composition and proportions | Merged (PR #1) |
+| 2 | Falling snow (toggle), ferry crossing back and forth, click the tree for a light show, music (default off) | In review |
 
 ## Out of scope until the user asks
 
-Anything not in the roadmap. In Session 1 specifically: no snow, no ferry movement, no click handling, no audio. Do not add stubs for them.
+Anything not in the roadmap. Session 2 is exactly the four live features: no other animation, sound or interaction. Do not add stubs for anything else.
 
 ## Working agreement
 

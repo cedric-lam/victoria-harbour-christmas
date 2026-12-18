@@ -32,7 +32,9 @@ Add `?stats` to the address to show a dim draw-call and triangle readout.
 ## Performance rules (target: Surface Laptop 4, integrated GPU)
 
 - Merge or instance anything repeated. Windows, lamp bulbs, clock faces, hill lights and far-shore lamps are merged into one `glow` mesh. Tree lights are one `InstancedMesh`.
-- Keep the draw-call count at or below about 20 and the triangle count at or below about 120,000 (14 and about 106,000 now). Report both after any change to the scene (`harbour.stats()` in the console, or `?stats`).
+- Keep the draw-call count at or below about 20 and the triangle count at or below about 120,000 (16 and about 106,300 now; 18 while the tree show runs). Report both after any change to the scene (`harbour.stats()` in the console, or `?stats`).
 - Cap the pixel ratio (`MAX_PIXEL_RATIO` in config). Draw only when something changed (Session 1) or when something is moving (Session 2). `OrbitControls` calls its own `update()` inside input handlers, so redraw from its `change` event, not only from the frame loop.
 - Test input with real events (the wheel, the mouse), not by setting camera values: a zoom that changes the camera but is not drawn passes a value check and fails a pixel check.
 - Additive materials use `forceSinglePass`, otherwise each one is drawn twice.
+- Animate on the GPU where possible: the snow and the sparkles move in their vertex shaders, and a frame only sets a time uniform. Measure the per-frame update cost (`harbour.live().updateMs`).
+- Audio is WebAudio synthesis only, no files. No audio context before a user click.

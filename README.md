@@ -2,7 +2,7 @@
 
 A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It is made with TypeScript, Three.js and Vite, and uses no image, model or font files.
 
-Session 1 is the static scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. The coastline is traced from a map of the real harbour: the Tsim Sha Tsui peninsula, West Kowloon and Hung Hom on one side, and the Island shore from Sheung Wan to North Point on the other. The landmarks stand at their real positions: ICC faces Two IFC across the narrowest part, with Bank of China, Cheung Kong Center II, The Henderson, Central Plaza, the Observation Wheel, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood (Victoria Dockside) and the Peninsula, and a Christmas tree and the clock tower on the Tsim Sha Tsui tip. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. Both shores are packed with varied buildings: slim office towers in Wan Chai, Causeway Bay, Tsim Sha Tsui and West Kowloon, stepped residential slabs climbing the Mid-Levels. On the near shore are the cream clock tower, the lit Avenue of Stars, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is a natural night, deep blue with warm windows, and the interface is dim on purpose.
+The scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. The coastline is traced from a map of the real harbour: the Tsim Sha Tsui peninsula, West Kowloon and Hung Hom on one side, and the Island shore from Sheung Wan to North Point on the other. The landmarks stand at their real positions: ICC faces Two IFC across the narrowest part, with Bank of China, Cheung Kong Center II, The Henderson, Central Plaza, the Observation Wheel, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood (Victoria Dockside) and the Peninsula, and a Christmas tree and the clock tower on the Tsim Sha Tsui tip. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. Both shores are packed with varied buildings: slim office towers in Wan Chai, Causeway Bay, Tsim Sha Tsui and West Kowloon, stepped residential slabs climbing the Mid-Levels. On the near shore are the cream clock tower, the lit Avenue of Stars, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is a natural night, deep blue with warm windows, and the interface is dim on purpose.
 
 ## Run it
 
@@ -18,6 +18,9 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 | Look around | Left-drag |
 | Pan (limited) | Right-drag |
 | Zoom | Mouse wheel (about 12% a notch) |
+| Light show | Click or tap the Christmas tree; click again to stop |
+| Snow | The dim "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
+| Music | The dim "Music" button, bottom right (off until you click it) |
 
 The camera cannot go under the water.
 
@@ -34,16 +37,19 @@ harbour.shores()       // width of the harbour along its length, from the traced
 harbour.landmarks()    // each landmark: placed map pixel, real map pixel, offset, height
 harbour.view(-7, 46, 2) // the default angle, zoomed 2x, for a close look at the landmarks
 harbour.stats()         // draw calls and triangles
+harbour.ferry()         // where the ferry is and what it is doing
+harbour.ferryCheck()    // sails a whole round trip and checks the hull never touches land
+harbour.live()          // snow, tree show, music and click state
 ```
 
-## What Session 2 will add
+## Session 2: live
 
-- Falling snow, with a toggle.
-- The ferry crossing back and forth.
-- Click the tree for a light show.
-- Music, off by default.
+- Gentle falling snow over the whole harbour, one draw call, with a toggle.
+- The Star Ferry crossing between the Tsim Sha Tsui and Central piers on a gentle arc. It pauses at each pier and leaves a wake.
+- A light show on the tree: click it to start, click again to stop.
+- A soft music-box "Silent Night", synthesised in the browser, off until you turn it on.
 
-The scene is already split into named parts (the ferry, the tree and its lights) so these can be added without rebuilding it. See `.kiro/specs/session-1-static-scene/design.md`.
+See `.kiro/specs/session-2-live/`.
 
 ## Project notes
 

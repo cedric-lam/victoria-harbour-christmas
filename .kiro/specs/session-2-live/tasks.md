@@ -1,0 +1,27 @@
+# Session 2: Live scene - Tasks
+
+- [x] 0. Gate: PR #1 merged into `main` (merge commit 8bee197); `main` is identical to the accepted Session 1 head (3fb7e85); branch `feat/session-2-live` from `main`
+- [x] 1. Frame loop: `dt`, `HarbourScene.update`, draw while moving
+  - _Requirements: R5_
+- [x] 2. Snow
+  - [x] 2.1 `snow.ts`: one `Points` draw call, shader motion
+  - [x] 2.2 HUD button, on by default, off for reduced motion
+  - _Requirements: R1_
+- [x] 3. Ferry
+  - [x] 3.1 `ferry-route.ts`: berths, curve, arc-length table, eased timetable
+  - [x] 3.2 `ferry.ts`: `setPose`, glints that turn with the hull, wake
+  - [x] 3.3 `harbour.ferryCheck()`: whole round trip against shores and built triangles
+  - _Requirements: R2_
+- [x] 4. Tree light show
+  - [x] 4.1 `tree-show.ts`: four patterns, glow, sparkles, fade, exact restore
+  - [x] 4.2 `ui/tree-click.ts` and `hitsTree`: click without drag, generous hit area, pointer cursor
+  - _Requirements: R3_
+- [x] 5. Music
+  - [x] 5.1 `audio/music-box.ts`: music-box Silent Night, look-ahead scheduler, instant mute
+  - [x] 5.2 HUD button, off by default, no audio context until clicked
+  - _Requirements: R4_
+- [x] 6. Verify
+  - [x] 6.1 `npm run build` passes; dev tools not in the bundle
+  - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom
+  - [ ] 6.3 User checks smoothness, look and sound on the Surface Laptop 4 (cannot be done in the sandbox)
+  - _Requirements: Acceptance test_

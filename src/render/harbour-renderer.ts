@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CameraRig } from "./camera-rig";
-import { MAX_PIXEL_RATIO } from "./config";
+import { MAX_PIXEL_RATIO, SIZES, TREE_SHOW } from "./config";
 import { MAP_SCALE, MAP_SIZE, toWorld } from "./map";
 import { HarbourScene } from "./harbour-scene";
 import { Sky } from "./sky";
@@ -16,8 +16,9 @@ export interface RenderStats {
 
 /**
  * Owns the WebGL renderer, the scene, the camera rig and the sky behind the canvas.
- * The scene is static in Session 1, so it is drawn only when something changed: the camera moved,
- * the window was resized, or `invalidate()` was called.
+ * Each frame it moves whatever moves (the snow, the ferry, the tree show) and draws. When nothing moves (the
+ * ferry is paused with `animate = false` and the snow is off) it draws only when the camera moved, the window
+ * was resized, or `invalidate()` was called.
  */
 export class HarbourRenderer {
   readonly harbour = new HarbourScene();
@@ -31,6 +32,11 @@ export class HarbourRenderer {
   private topCamera: THREE.OrthographicCamera | null = null;
   private savedFog: THREE.Fog | null = null;
   private lastStats: RenderStats = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
+  private lastTime: number | null = null;
+  /** Off, the ferry stays where it is. The dev tools turn it off to take still pictures. */
+  animate = true;
+  /** Milliseconds spent moving things (not drawing) in the last frame, for the dev tools. */
+  lastUpdateMs = 0;
 
   constructor(
     private readonly container: HTMLElement,
@@ -131,10 +137,47 @@ export class HarbourRenderer {
     this.dirty = true;
   }
 
-  /** Call once per animation frame. Draws only when needed. Returns true if it drew. */
-  frame(): boolean {
+  /** The camera the scene is drawn with: the top-down camera in the map view, the orbit camera otherwise. */
+  get activeCamera(): THREE.OrthographicCamera {
+    return this.topCamera ?? this.rig.camera;
+  }
+
+  /**
+   * True when a point on the screen (client pixels) is on or near the Christmas tree. The hit area is generous:
+   * anywhere within `TREE_SHOW.hitRadius` world units of the tree's axis as drawn on the screen, and never less than
+   * `TREE_SHOW.hitMinScreenPx` pixels, so the tree is easy to click at every zoom.
+   */
+  hitsTree(clientX: number, clientY: number): boolean {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    const cam = this.activeCamera;
+    cam.updateMatrixWorld();
+    const tree = this.harbour.parts.tree.group.position;
+    const toScreen = (y: number): THREE.Vector2 => {
+      const p = new THREE.Vector3(tree.x, y, tree.z).project(cam);
+      return new THREE.Vector2(rect.left + ((p.x + 1) / 2) * rect.width, rect.top + ((1 - p.y) / 2) * rect.height);
+    };
+    const a = toScreen(0);
+    const b = toScreen(SIZES.treeHeight);
+    const q = new THREE.Vector2(clientX, clientY);
+    const ab = b.clone().sub(a);
+    const t = Math.min(1, Math.max(0, q.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq())));
+    const distance = q.distanceTo(a.clone().addScaledVector(ab, t));
+    const unitsPerPx = (cam.right - cam.left) / cam.zoom / rect.width;
+    return distance <= Math.max(TREE_SHOW.hitMinScreenPx, TREE_SHOW.hitRadius / unitsPerPx);
+  }
+
+  /** Call once per animation frame with the frame's timestamp. Returns true if it drew. */
+  frame(now = performance.now()): boolean {
+    // Seconds since the last frame, capped so a hidden tab or a long pause does not make anything jump.
+    const dt = this.lastTime === null ? 0 : Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
+    this.lastTime = now;
     const moved = this.topCamera ? false : this.rig.update();
-    if (!moved && !this.dirty) return false;
+    const start = performance.now();
+    const cam = this.activeCamera;
+    const animating = this.harbour.update(dt, cam, this.renderer.getPixelRatio(), cam.zoom, this.animate);
+    this.lastUpdateMs = performance.now() - start;
+    if (!moved && !this.dirty && !animating) return false;
     this.dirty = false;
     this.drawn++;
     this.renderer.render(this.harbour.scene, this.topCamera ?? this.rig.camera);

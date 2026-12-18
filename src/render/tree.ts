@@ -120,9 +120,13 @@ export function buildChristmasTree(bodyMaterial: THREE.Material, lightMaterial: 
   return { group, body, star, lights, lightPositions };
 }
 
-/** Height of the tree from the ground to the highest point of the star, measured on the real objects. */
+/**
+ * Height of the tree from the ground to the highest point of the star, measured on the real objects: the body,
+ * the star and the lights. The light show's glow and sparkles hang off the same group but are not the tree.
+ */
 export function measureTreeHeight(tree: ChristmasTree): number {
   tree.group.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(tree.group);
+  const box = new THREE.Box3();
+  for (const part of [tree.body, tree.star, tree.lights]) box.union(new THREE.Box3().setFromObject(part));
   return box.max.y;
 }

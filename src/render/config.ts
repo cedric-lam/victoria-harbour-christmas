@@ -59,6 +59,71 @@ export const PLACEMENT = {
   ferry: { heading: 0.88 },
 } as const;
 
+/**
+ * The Star Ferry crossing (Session 2). It sails between the Tsim Sha Tsui pier and the Central pier on a gentle
+ * arc, pauses at each, and eases in and out. It is double-ended, so it never turns round: it just sails the other way.
+ */
+export const FERRY = {
+  /** Seconds from one pier to the other. */
+  crossingSeconds: 32,
+  /** Seconds berthed at each pier. */
+  pauseSeconds: 6,
+  /** Share of each crossing spent speeding up, and again slowing down. */
+  rampShare: 0.22,
+  /** Gap between the hull's end and the quay when berthed. */
+  berthGap: 1.2,
+  /** How far the middle of the route bows out of a straight line, as a share of the route's length. */
+  arc: 0.07,
+  /** The crossing starts here, as a share of the round trip, so the first view shows the ferry mid-harbour. */
+  startShare: 0.25,
+} as const;
+
+/** Falling snow (Session 2): one draw call of soft points over the whole harbour. */
+export const SNOW = {
+  count: 16000,
+  /**
+   * The box the snow falls through: x and z half-extents round its centre, and the heights it falls between. It is
+   * big enough that the sky is full of snow at every camera angle the orbit allows, down to 24 degrees and out to
+   * zoom 0.7.
+   */
+  centre: [0, -30] as const,
+  halfX: 400,
+  halfZ: 380,
+  top: 160,
+  bottom: -1,
+  /** World units per second, for the slowest and the fastest flakes. */
+  fallSpeed: [2.2, 3.6] as const,
+  /** Side-to-side drift, in world units. */
+  sway: 1.4,
+  /** Flake size in CSS pixels at zoom 1. */
+  size: [2.0, 3.8] as const,
+  color: 0xdfe6f2,
+  opacity: 0.85,
+} as const;
+
+/** The tree light show (Session 2). */
+export const TREE_SHOW = {
+  /** Seconds each pattern plays before the next one. */
+  patternSeconds: 7,
+  /** Seconds to fade the show in, and out again back to the calm lights. */
+  fadeSeconds: 0.6,
+  sparkles: 44,
+  glowColor: 0xffc870,
+  /** The invisible hit area: a cylinder this wide and tall round the tree. */
+  hitRadius: 9,
+  hitHeight: 16,
+  /** Any click this close to the middle of the tree on screen counts too, so it is easy at every zoom. */
+  hitMinScreenPx: 26,
+} as const;
+
+/** Music (Session 2): a soft music-box tune, synthesised with WebAudio. Off until the user turns it on. */
+export const MUSIC = {
+  /** Master volume, 0 to 1. Kept modest: a single note peaks under a tenth of full scale. */
+  volume: 0.25,
+  /** Seconds per eighth note. Silent Night in 6/8 at a calm pace. */
+  eighth: 0.34,
+} as const;
+
 export const CAMERA = {
   /** Horizontal angle of the camera around the scene. 0 looks straight across the harbour. */
   azimuthDeg: -7,

@@ -2,6 +2,10 @@ import * as THREE from "three";
 import { COLORS, HAZE, LIGHTS, SIZES } from "./config";
 import { PLACES } from "./shore";
 import { buildFerry, type Ferry } from "./ferry";
+import { FerryRoute, type FerryPose } from "./ferry-route";
+import { FERRY } from "./config";
+import { buildSnow, type Snow } from "./snow";
+import { TreeShow } from "./tree-show";
 import { VertexBatch } from "./geometry";
 import { buildHills } from "./hills";
 import { buildPromenade, type Promenade } from "./promenade";
@@ -28,12 +32,20 @@ export interface HarbourParts {
   readonly glow: THREE.Mesh;
   readonly tree: ChristmasTree;
   readonly ferry: Ferry;
+  /** Falling snow, one draw call. Hide it to turn the snow off. */
+  readonly snow: Snow;
+  readonly treeShow: TreeShow;
 }
 
 export class HarbourScene {
   readonly scene = new THREE.Scene();
   readonly parts: HarbourParts;
   readonly metrics: SceneMetrics;
+  readonly ferryRoute = new FerryRoute();
+  /** Seconds of animation so far. It only advances while the page is drawing, so nothing jumps after a hidden tab. */
+  private time = 0;
+  private ferryTime: number;
+  private lastPose: FerryPose;
   private readonly disposables: { dispose(): void }[] = [];
 
   constructor() {
@@ -88,6 +100,8 @@ export class HarbourScene {
 
     const tree = buildChristmasTree(treeMaterial, treeLightMaterial, starMaterial);
     const ferry = buildFerry(lit, glowMaterial, additive);
+    const snow = buildSnow();
+    const treeShow = new TreeShow(tree);
 
     const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];
     const waterLight = buildWaterLight({
@@ -130,12 +144,17 @@ export class HarbourScene {
       glowMesh,
       tree.group,
       ferry.root,
+      snow.points,
     );
     this.disposables.push(
       tree.body.geometry,
       tree.star.geometry,
       tree.lights.geometry,
       ferry.reflection.geometry,
+      ferry.wake.geometry,
+      snow.points.geometry,
+      snow.points.material as THREE.Material,
+      treeShow,
     );
 
     scene.updateMatrixWorld(true);
@@ -151,7 +170,14 @@ export class HarbourScene {
       glow: glowMesh,
       tree,
       ferry,
+      snow,
+      treeShow,
     };
+
+    // The ferry starts part-way through its timetable, so the first view shows it out on the water.
+    this.ferryTime = FERRY.startShare * this.ferryRoute.period;
+    this.lastPose = this.ferryRoute.poseAt(this.ferryTime);
+    ferry.setPose(this.lastPose.x, this.lastPose.z, this.lastPose.heading, this.lastPose.speed, this.lastPose.direction, 0);
 
     this.metrics = {
       treeHeight: measureTreeHeight(tree),
@@ -162,6 +188,42 @@ export class HarbourScene {
       summit: hills.summit,
       buildings: skyline.records,
     };
+  }
+
+  /** Where the ferry is now. */
+  get ferryPose(): FerryPose {
+    return this.lastPose;
+  }
+
+  /** Puts the ferry at a given time of its timetable, in seconds. Used by the dev tools. */
+  setFerryTime(seconds: number): void {
+    this.ferryTime = seconds;
+    this.lastPose = this.ferryRoute.poseAt(seconds);
+    const p = this.lastPose;
+    this.parts.ferry.setPose(p.x, p.z, p.heading, p.speed, p.direction, this.time);
+  }
+
+  /**
+   * Moves everything that moves by `dt` seconds: the snow, the ferry and the tree show. Returns true when the
+   * frame must be drawn: the ferry always is on its timetable, and so is the snow when it is on.
+   */
+  update(dt: number, camera: THREE.Camera, pixelRatio: number, zoom: number, animateFerry = true): boolean {
+    this.time += dt;
+    const { snow, treeShow, ferry } = this.parts;
+    if (snow.points.visible) snow.update(this.time, pixelRatio, zoom);
+    let moving = snow.points.visible;
+    if (animateFerry) {
+      this.ferryTime += dt;
+      this.lastPose = this.ferryRoute.poseAt(this.ferryTime);
+      const p = this.lastPose;
+      ferry.setPose(p.x, p.z, p.heading, p.speed, p.direction, this.time);
+      moving = true;
+    }
+    if (treeShow.isAnimating) {
+      treeShow.update(dt, camera, pixelRatio, zoom);
+      moving = true;
+    }
+    return moving;
   }
 
   dispose(): void {

@@ -1,5 +1,9 @@
 import * as THREE from "three";
-import { WORLD } from "./render/config";
+import { FERRY, SIZES, WORLD } from "./render/config";
+import { hullFootprint, waterClearance } from "./render/ferry-route";
+import type { MusicBox } from "./audio/music-box";
+import type { Hud } from "./ui/hud";
+import type { TreeClick } from "./ui/tree-click";
 import { APPROXIMATE_GEO, geoToMap, LANDMARK_GEO, toMap } from "./render/map";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES } from "./render/shore";
 import type { HarbourRenderer } from "./render/harbour-renderer";
@@ -16,9 +20,19 @@ import { checkProportions } from "./render/proportions";
  *   harbour.topDown()            straight-down, north-up view at the scale of the traced map (or open ?map)
  *   harbour.view(az, el, zoom)   put the camera at an angle (degrees) and redraw
  *   harbour.limits()             drive the camera to its extremes and report where it ended up
+ *   harbour.ferry()              where the ferry is and what it is doing
+ *   harbour.ferryCheck()         sails a whole round trip and checks the hull never touches land
+ *   harbour.treePoint()          where the tree is on the screen, for clicking it
+ *   harbour.live()               snow, tree show, music and click state
  *   harbour.help()               this list
  */
-export function createDevTools(renderer: HarbourRenderer) {
+export interface LiveHandles {
+  readonly music: MusicBox;
+  readonly treeClick: TreeClick;
+  readonly hud: Hud;
+}
+
+export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
   const redraw = (): void => {
     renderer.invalidate();
     renderer.frame();
@@ -230,6 +244,170 @@ export function createDevTools(renderer: HarbourRenderer) {
       return out;
     },
 
+    /** Where the ferry is now, and its timetable. */
+    ferry() {
+      const p = renderer.harbour.ferryPose;
+      return {
+        x: +p.x.toFixed(2),
+        z: +p.z.toFixed(2),
+        headingDeg: +((p.heading * 180) / Math.PI).toFixed(1),
+        speed: +p.speed.toFixed(2),
+        phase: p.phase,
+        clearance: +Math.min(...hullFootprint(p, SIZES.ferryLength, renderer.harbour.parts.ferry.beam).map((q) => waterClearance(q.x, q.y))).toFixed(2),
+        roundTripSeconds: renderer.harbour.ferryRoute.period,
+        routeLength: +renderer.harbour.ferryRoute.length.toFixed(1),
+      };
+    },
+
+    /**
+     * Sails one whole round trip in steps of `step` seconds and checks, at every step, every point round the hull's
+     * waterline (every unit or so) against both traced shores. The hull must stay on the water side of both, clear
+     * of the quay. Also reports how long it is berthed at each pier, how far the route bows out of a straight line,
+     * and the fastest it turns, so a sharp turn would show.
+     */
+    ferryCheck(step = 0.05, margin = 0.6) {
+      const route = renderer.harbour.ferryRoute;
+      const beam = renderer.harbour.parts.ferry.beam;
+      // Everything built above the water near the route, seen from straight above: land, quays, buildings, the
+      // Wheel's pavilion, landmark podiums. A hull point inside any of these triangles would be touching it.
+      const parts = renderer.harbour.parts;
+      const box = new THREE.Box2();
+      for (let t = 0; t <= 1.0001; t += 0.01) box.expandByPoint(route.curve.getPoint(t));
+      box.expandByScalar(SIZES.ferryLength);
+      const cell = 4;
+      const grid = new Map<string, number[]>();
+      const tris: number[] = [];
+      for (const mesh of [parts.skyline, parts.farShore, parts.promenade, parts.clockTower, parts.hills]) {
+        const pos = mesh.geometry.getAttribute("position");
+        for (let i = 0; i < pos.count; i += 3) {
+          const ys = [pos.getY(i), pos.getY(i + 1), pos.getY(i + 2)];
+          if (Math.max(...ys) < WORLD.waterY + 0.5) continue;
+          const xs = [pos.getX(i), pos.getX(i + 1), pos.getX(i + 2)];
+          const zs = [pos.getZ(i), pos.getZ(i + 1), pos.getZ(i + 2)];
+          const area = (xs[1]! - xs[0]!) * (zs[2]! - zs[0]!) - (xs[2]! - xs[0]!) * (zs[1]! - zs[0]!);
+          if (Math.abs(area) < 1e-6) continue;
+          const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+          if (x1 < box.min.x || x0 > box.max.x || z1 < box.min.y || z0 > box.max.y) continue;
+          const id = tris.length;
+          tris.push(xs[0]!, zs[0]!, xs[1]!, zs[1]!, xs[2]!, zs[2]!);
+          for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++) {
+            for (let gz = Math.floor(z0 / cell); gz <= Math.floor(z1 / cell); gz++) {
+              const k = gx + "," + gz;
+              const list = grid.get(k);
+              if (list) list.push(id);
+              else grid.set(k, [id]);
+            }
+          }
+        }
+      }
+      const overStructure = (x: number, z: number): boolean => {
+        for (const id of grid.get(Math.floor(x / cell) + "," + Math.floor(z / cell)) ?? []) {
+          const [ax, az, bx, bz, cx, cz] = tris.slice(id, id + 6) as [number, number, number, number, number, number];
+          const d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
+          const d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
+          const d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
+          const neg = d1 < 0 || d2 < 0 || d3 < 0;
+          const pos = d1 > 0 || d2 > 0 || d3 > 0;
+          if (!(neg && pos)) return true;
+        }
+        return false;
+      };
+      let overStructures = 0;
+      let firstOver: { t: number; x: number; z: number } | null = null;
+      let minClear = Infinity;
+      let worst = { t: 0, x: 0, z: 0 };
+      let samples = 0;
+      let onLand = 0;
+      const berthed: Record<string, number> = {};
+      let maxTurn = 0;
+      let prevHeading: number | null = null;
+      let maxSpeedJump = 0;
+      let prevSpeed = 0;
+      for (let t = 0; t <= route.period + 1e-6; t += step) {
+        const pose = route.poseAt(t);
+        samples++;
+        if (pose.direction === 0) berthed[pose.phase] = (berthed[pose.phase] ?? 0) + step;
+        for (const q of hullFootprint(pose, SIZES.ferryLength, beam)) {
+          const c = waterClearance(q.x, q.y);
+          if (c < minClear) {
+            minClear = c;
+            worst = { t: +t.toFixed(2), x: +q.x.toFixed(1), z: +q.y.toFixed(1) };
+          }
+          if (c <= 0) onLand++;
+        }
+        // The same outline grown by `margin` all round, against everything built above the water.
+        for (const q of hullFootprint(pose, SIZES.ferryLength + margin * 2, beam + margin * 2)) {
+          if (overStructure(q.x, q.y)) {
+            overStructures++;
+            firstOver ??= { t: +t.toFixed(2), x: +q.x.toFixed(1), z: +q.y.toFixed(1) };
+          }
+        }
+        if (prevHeading !== null) maxTurn = Math.max(maxTurn, (Math.abs(pose.heading - prevHeading) * 180) / Math.PI / step);
+        prevHeading = pose.heading;
+        maxSpeedJump = Math.max(maxSpeedJump, Math.abs(pose.speed - prevSpeed));
+        prevSpeed = pose.speed;
+      }
+      // How far the route bows from the straight line between the berths.
+      const a = route.curve.getPoint(0);
+      const b = route.curve.getPoint(1);
+      const chord = b.clone().sub(a);
+      let bow = 0;
+      for (let i = 0; i <= 100; i++) {
+        const p = route.curve.getPoint(i / 100).sub(a);
+        bow = Math.max(bow, Math.abs(p.x * chord.y - p.y * chord.x) / chord.length());
+      }
+      const end = route.poseAt(route.period);
+      const start = route.poseAt(0);
+      return {
+        ok: onLand === 0 && minClear > 0 && overStructures === 0,
+        samples,
+        hullPointsOnLand: onLand,
+        trianglesChecked: tris.length / 6,
+        hullPointsOverStructures: overStructures,
+        marginChecked: margin,
+        firstOverStructure: firstOver,
+        minClearance: +minClear.toFixed(2),
+        closestAt: worst,
+        berthedSeconds: Object.fromEntries(Object.entries(berthed).map(([k, v]) => [k, +v.toFixed(1)])),
+        roundTripSeconds: route.period,
+        backToStart: Math.hypot(end.x - start.x, end.z - start.z) < 1e-6,
+        routeLength: +route.length.toFixed(1),
+        straightLength: +chord.length().toFixed(1),
+        bowFromStraight: +bow.toFixed(1),
+        maxTurnDegPerSecond: +maxTurn.toFixed(1),
+        maxSpeedChangePerStep: +maxSpeedJump.toFixed(3),
+        crossingSeconds: FERRY.crossingSeconds,
+      };
+    },
+
+    /** The tree's middle on the screen, in client pixels. */
+    treePoint() {
+      const cam = renderer.activeCamera;
+      cam.updateMatrixWorld();
+      const t = renderer.harbour.parts.tree.group.position;
+      const p = new THREE.Vector3(t.x, SIZES.treeHeight * 0.45, t.z).project(cam);
+      const rect = renderer.canvas.getBoundingClientRect();
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+    },
+
+    /** The state of the four live features. */
+    live() {
+      const parts = renderer.harbour.parts;
+      return {
+        snowVisible: parts.snow.points.visible,
+        snowFlakes: parts.snow.count,
+        snowButton: live.hud.snow.element.textContent,
+        treeShowOn: parts.treeShow.isOn,
+        treeShowAnimating: parts.treeShow.isAnimating,
+        treeClicks: live.treeClick.clicks,
+        musicPlaying: live.music.isPlaying,
+        audioContextCreated: live.music.hasAudioContext,
+        musicButton: live.hud.music.element.textContent,
+        cursor: renderer.canvas.style.cursor,
+        updateMs: +renderer.lastUpdateMs.toFixed(3),
+      };
+    },
+
     help() {
       console.info(
         [
@@ -241,6 +419,10 @@ export function createDevTools(renderer: HarbourRenderer) {
           "harbour.topDown(on)        straight-down north-up view at the map scale",
           "harbour.view(az, el, zoom)  set camera angle (degrees)",
           "harbour.limits()            check the camera limits",
+          "harbour.ferry()             the ferry now",
+          "harbour.ferryCheck()        a whole round trip, hull against land",
+          "harbour.treePoint()         the tree on the screen",
+          "harbour.live()              snow, tree show, music, clicks",
         ].join("\n"),
       );
     },

@@ -17,6 +17,16 @@
       }
       #caption { bottom: 12px; }
       #stats { bottom: 32px; color: #3f4e6c; }
+      /* Two dim buttons in the bottom-right corner: dark, low contrast, no bright fill even on hover. */
+      #controls { position: fixed; right: 14px; bottom: 10px; z-index: 10; display: flex; gap: 8px; }
+      .toggle {
+        font: inherit; font-size: 12px; letter-spacing: 0.04em; color: #4a5a7a; opacity: 0.8;
+        background: rgba(8, 12, 24, 0.55); border: 1px solid #1c2436; border-radius: 4px;
+        padding: 4px 10px; cursor: pointer; user-select: none;
+      }
+      .toggle:hover { color: #5d6e90; border-color: #263048; }
+      .toggle:focus-visible { outline: 1px solid #34405c; outline-offset: 2px; }
+      .toggle[aria-pressed="false"] { color: #3a4762; }
     </style>
   </head>
   <body>
