@@ -228,3 +228,33 @@ export function addFaceGlow(
     [bottom, bottom, top, top],
   );
 }
+
+/**
+ * The side faces between two rings of a lofted tower (see `loftGeometry`), as window faces. Only faces that turn
+ * towards local +z or sideways are returned (the camera never sees the back), and faces narrower than
+ * `minWidth` are left out.
+ */
+export function loftFaces(lo: readonly THREE.Vector3[], hi: readonly THREE.Vector3[], minWidth = 1.6): Face[] {
+  const faces: Face[] = [];
+  const n = lo.length;
+  const cx = lo.reduce((s, p) => s + p.x, 0) / n;
+  const cz = lo.reduce((s, p) => s + p.z, 0) / n;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const a = lo[i]!;
+    const b = lo[j]!;
+    if (a.distanceTo(b) < minWidth) continue;
+    const out = new THREE.Vector3((a.x + b.x) / 2 - cx, 0, (a.z + b.z) / 2 - cz).normalize();
+    if (out.z < -0.35) continue;
+    // Seen from outside, "right" is up x out.
+    const right = new THREE.Vector3(out.z, 0, -out.x);
+    const aFirst = a.clone().sub(b).dot(right) < 0;
+    const bl = (aFirst ? a : b).clone();
+    const br = (aFirst ? b : a).clone();
+    const tl = (aFirst ? hi[i]! : hi[j]!).clone();
+    const tr = (aFirst ? hi[j]! : hi[i]!).clone();
+    const normal = new THREE.Vector3().crossVectors(br.clone().sub(bl), tl.clone().sub(bl)).normalize();
+    faces.push({ bl, br, tl, tr, normal, facesHarbour: normal.z > 0.7 });
+  }
+  return faces;
+}

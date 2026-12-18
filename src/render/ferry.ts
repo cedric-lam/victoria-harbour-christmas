@@ -151,24 +151,31 @@ export function buildFerry(
   const ux = Math.sin(az);
   const uz = Math.cos(az);
   const glints = new VertexBatch();
+  // Short broken glints under the lit windows, warm, fading away from the hull.
+  const warm = new THREE.Color(0xffb060);
+  let seed = 7;
+  const random = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
   for (const m of mirrored) {
-    const reach = 0.9 + m.y * cot * 0.22;
-    const x0 = m.x + ux * reach;
-    const z0 = m.z + uz * reach;
-    const len = 4.2;
-    const w = 0.3;
-    const color = new THREE.Color(m.color);
-    // Across the strip on the ground, and along it towards the viewer.
-    const sx = uz;
-    const sz = -ux;
-    glints.quad(
-      new THREE.Vector3(x0 - sx * w, 0.12, z0 - sz * w),
-      new THREE.Vector3(x0 + sx * w, 0.12, z0 + sz * w),
-      new THREE.Vector3(x0 + ux * len + sx * w * 0.6, 0.12, z0 + uz * len + sz * w * 0.6),
-      new THREE.Vector3(x0 + ux * len - sx * w * 0.6, 0.12, z0 + uz * len - sz * w * 0.6),
-      color,
-      [0.5, 0.5, 0, 0],
-    );
+    const color = new THREE.Color(m.color).lerp(warm, 0.35);
+    for (let k = 0; k < 4; k++) {
+      if (random() < 0.3) continue;
+      const along = 0.9 + m.y * cot * 0.22 + k * 0.7;
+      const cx = m.x + ux * along + uz * (random() - 0.5) * 0.4;
+      const cz = m.z + uz * along - ux * (random() - 0.5) * 0.4;
+      const half = 0.35 + random() * 0.25;
+      const g = 0.45 * (1 - k / 4);
+      glints.quad(
+        new THREE.Vector3(cx - uz * half, 0.12, cz + ux * half),
+        new THREE.Vector3(cx - ux * 0.14, 0.12, cz - uz * 0.14),
+        new THREE.Vector3(cx + uz * half, 0.12, cz - ux * half),
+        new THREE.Vector3(cx + ux * 0.14, 0.12, cz + uz * 0.14),
+        color,
+        [0, g, 0, g],
+      );
+    }
   }
   const reflection = new THREE.Mesh(glints.build(), additiveMaterial);
   reflection.name = "ferry-reflection";

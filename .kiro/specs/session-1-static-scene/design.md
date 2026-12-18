@@ -16,7 +16,9 @@ x runs along the harbour and is flipped from the map: east is to the left of the
 
 ### Tracing the coastline
 
-There is no analytic coastline. `map.ts` holds two polylines in map pixels, traced by eye from the map of the harbour (the map was an image in the chat, not a file in the sandbox, so it could not be thresholded or contoured automatically): `KOWLOON_COAST` (the south edge of Kowloon, 31 corners) and `ISLAND_COAST` (the north edge of Hong Kong Island, 34 corners). They are simplified to the corners that show at this scale, so the coast is a low-poly polygon.
+There is no analytic coastline. `map.ts` holds two polylines in map pixels, traced by eye from the map of the harbour (the map was an image in the chat, not a file in the sandbox, so it could not be thresholded or contoured automatically): `KOWLOON_COAST` (the south edge of Kowloon, 27 corners, ending where the To Kwa Wan shore turns north along Kowloon Bay) and `ISLAND_COAST` (the north edge of Hong Kong Island, 34 corners). The Kai Tak runway (`KAI_TAK_RUNWAY`) is a separate strip of land, because the shore is a function z(x) and the bay on both sides of the runway is water.
+
+The land is two solid polygons: everything north of the Kowloon shore (out to z = 420) and everything south of the Island shore (back to just behind the hills). There is no strip of land along the shore with a gap behind it. They are simplified to the corners that show at this scale, so the coast is a low-poly polygon.
 
 The map was calibrated from labelled places: about 9.4 m per pixel, `x = 445 + (lon - 114.1688) * 10950` and `y = 300 - (lat - 22.2935) * 11806`, with the Star Ferry pier at (445, 300). Two checks: North Point computes to (786, 324) and is labelled at (770, 320); Kowloon Station computes to (362, 170) and the blue station square is at (375, 165). `LANDMARK_GEO` holds the real longitude and latitude of each landmark, and `harbour.landmarks()` reports how far each placed landmark is from its real position.
 
@@ -69,21 +71,45 @@ Materials: lit (Lambert, vertex colours), floodlit (Lambert with a warm emissive
 
 ## Skyline
 
-Island: five rows at 10, 19, 28, 37 and 46 units back from the water's edge, following the traced shore and packed close. The rows in front of a landmark stay low near it. Rows 3 and 4 use coarser windows (fog hides the detail there).
+Island: five rows at 10, 19, 28, 37 and 46 units back from the water's edge, following the traced shore and packed close. Then the Mid-Levels: three rows at 53, 59 and 65 units back, standing on the hill surface (`Hills.islandGroundAt`, read from the hill mesh), sunk 1.5 into the slope so no corner floats, only where the ground is under 14 high, so the upper slopes and the Peak still show. The rows in front of a landmark stay low near it.
 
-Kowloon: six rows behind the promenade on both flanks of the peninsula, 16 to 66 units back. Heights step down as the rows come inland, so the camera, which is on the Kowloon side, sees every row, and buildings near the tip are capped low so the tree and the clock tower stay in view. These buildings are turned to show their windows to the camera, are not mirrored in the water (their reflections fall on land) and are not counted in the Island's proportions.
+Kowloon: a street grid, 10.5 units a block with 2.4-unit streets, aligned north-south like Nathan Road, over all the land from the promenade to z = 150. One or two buildings to a block, facing the camera. Heights are drawn from a mix (6 to 42), then capped:
+- near the water, at 22 plus 0.45 times the distance from the shore, so the harbour shows between the two skylines;
+- in West Kowloon's cultural district, at 7;
+- by `sightCap`: a building must stay under the line of sight from each target to the default camera, which leaves the target at height `from` and rises tan(46 degrees) per unit. Targets are the tree (whole), the clock tower (from 2 up) and every Kowloon landmark (from 40% of its height up), less 3 for roof caps and plant rooms.
 
-Landmarks (`landmarks.ts`) are placed from their map pixel with their footprint kept clear of ordinary buildings and of the tree's plaza. All are drawn at the origin and placed with `placementAt`. Each is solid lit: `addFaceGlow` lights the whole facade as a curtain wall (warm white for the offices, blue-white for ICC, silver-blue for Bank of China, warm for the Cultural Centre and the Peninsula), with the window grid on top. Lit lines (`litEdge`, turned to face the camera) are used only where they are the shape: Bank of China's X-braces and the Wheel's rim.
+Streets: a faint warm line down the middle of each street and a lamp every 5.25 units, on Kowloon's grid, and along the Island roads between the rows and up the slopes.
+
+Kowloon buildings are not mirrored in the water (their reflections fall on land) and are not counted in the Island's proportions.
+
+## Landmarks
+
+`landmarks.ts`. Each is drawn at the origin with local +z towards the camera and placed by the skyline. Shapes are lofted from plan outlines (`loftGeometry`, `chamferedSquare`, `polygonOutline` in `geometry.ts`), so towers taper, notch, and end in sloped tops. Light carries the detail at night: `addFaceGlow` lights each face as a curtain wall, then lines drawn in the plane of the face (`faceStripes`, `faceBands`, `xBraces`) or towards the camera (`litEdge`) give the signature.
+
+| Landmark | Shape | Light |
+| --- | --- | --- |
+| Two IFC | cut-corner square, tapering from 5.6 to 2.8 in six rings with four setbacks near the top, eight crown fins leaning in to 86 | white ribs on every face, white then gold setback rings, gold fins |
+| One IFC | same family, three steps to 47 | white ribs, gold steps |
+| Bank of China | four triangular shafts (24, 32, 39, 46) under sloping tops, two masts | silver-blue glass, white X-braces on outer and exposed inner faces, lit top edges |
+| Central Plaza | cut-corner triangle, four-step pyramid roof, spire to 52 | gold glass with light bands, gold and white steps |
+| Observation Wheel | two rims, spokes, 20 gondolas, four-leg A-frame, pavilion | warm white rims, gold and warm gondolas |
+| ICC | notched square, flared base, taper, sail crown tilted 5 units | blue-white glass with fins, lit notches, glowing sail |
+| Harbour City | 34-long mall, five cut-corner towers 26 to 42 | warm windows, gold and white crowns |
+| Cultural Centre | two windowless wings, roofs curving up to the back | warm floodlight, glowing roof |
+| K11 MUSEA | four rounded wavy terraces | warm, gold fins, green terrace edges |
+| The Peninsula | H-shaped hotel with hipped roofs, tower with helipad | warm windows, gold rooflines, lit helipad ring |
 
 ## Palette
 
-Natural night, in `COLORS` and `WINDOW_COLORS`: sky, fog and water in deep blues, buildings dark navy but light enough to read, windows warm yellow and white, landmark lighting white and gold, Christmas lights red, gold, green and white (`CHRISTMAS_COLORS`), ferry green and white, clock tower cream. The haze (`HAZE`) is a faint blue-grey wall of additive quads behind the farthest hills, part of the water-light mesh, so it costs no draw call.
+Natural night, in `COLORS` and `WINDOW_COLORS`. Sky, fog and water are deep blues. The land is a dark neutral grey so it reads apart from the water. Building bodies are dark grey-blue, with roofs within a shade of them, and the hills are dark navy. The hemisphere light is dim and grey, because it is what lights the roofs: a bright blue one made the city look like blue plastic. Building faces get their form from a side fill light instead. Windows are warm yellow and white, landmark lighting white and gold, Christmas lights red, gold, green and white (`CHRISTMAS_COLORS`), the ferry green and white, the clock tower cream. The haze (`HAZE`) is a faint blue-grey wall of additive quads behind the farthest hills, part of the water-light mesh, so it costs no draw call.
 
 ## The tree
 
 `tree.ts`: three tiers of foliage on a planter and trunk, built for height 8 and scaled to `SIZES.treeHeight` (12.5), a little wider than tall so it reads from above, with 110 instanced lights (red, gold, green, white) and a star. It has its own material, a Lambert with a green emissive, so the green reads at night (the scene lights alone would leave it black), and this costs no extra draw call. Its plaza is 11.5 units in radius with a ring of 28 lights at its edge, a soft halo behind it, and warm pools and colour spill on the water.
 
 ## Water light
+
+Every reflection is a broken column of short glints (`streak` in `water.ts`): flat diamonds wider across the screen than down it, bright in the middle and fading at their ends, drifting a little sideways, about one in four skipped, fading with distance from the light. The colour is the light's own, warmed towards orange. The Star Ferry's glints are drawn the same way.
 
 Under the skyline: each lit window facing the harbour has a chance of a streak. The reflection of a window at height h appears about h / tan(elevation) towards the camera, shifted sideways by the azimuth. Streaks run along the ground direction that points straight down the screen. They are baked for the default view and do not follow the camera.
 

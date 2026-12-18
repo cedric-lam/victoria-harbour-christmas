@@ -279,9 +279,90 @@ export class VertexBatch {
   }
 }
 
-/** A matrix that stands something at (x, 0, z) turned by `heading` about the y axis. */
-export function placementAt(x: number, z: number, heading: number): THREE.Matrix4 {
-  return new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(heading));
+/** A matrix that stands something at (x, y, z) turned by `heading` about the y axis. */
+export function placementAt(x: number, z: number, heading: number, y = 0): THREE.Matrix4 {
+  return new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(heading));
+}
+
+/** A closed ring of points at height y: a plan outline given as [x, z] pairs, scaled and moved. */
+export function ring(outline: readonly (readonly [number, number])[], y: number, scale = 1, cx = 0, cz = 0): THREE.Vector3[] {
+  return outline.map(([x, z]) => new THREE.Vector3(cx + x * scale, y, cz + z * scale));
+}
+
+/** A regular polygon outline with `sides` corners on a circle of `radius`, the first corner at `start` radians. */
+export function polygonOutline(sides: number, radius: number, start = 0, stretchX = 1, stretchZ = 1): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = start + (i / sides) * Math.PI * 2;
+    out.push([Math.cos(a) * radius * stretchX, Math.sin(a) * radius * stretchZ]);
+  }
+  return out;
+}
+
+/** A square of half-size `a` with its corners cut back by `c`: eight corners. Two IFC and One IFC use it. */
+export function chamferedSquare(a: number, c: number): [number, number][] {
+  return [
+    [a - c, a],
+    [a, a - c],
+    [a, -(a - c)],
+    [a - c, -a],
+    [-(a - c), -a],
+    [-a, -(a - c)],
+    [-a, a - c],
+    [-(a - c), a],
+  ];
+}
+
+/**
+ * A solid made by joining rings of points, bottom to top: tapered towers, triangular towers, curved roofs.
+ * Every ring must have the same number of points. Each side face is wound to face away from the middle, so the
+ * lit material shades the outside, and the top ring is closed with a fan. Rings may be tilted (points at
+ * different heights) for sloped tops.
+ */
+export function loftGeometry(rings: readonly (readonly THREE.Vector3[])[], capTop = true): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const push = (...ps: THREE.Vector3[]): void => {
+    for (const p of ps) positions.push(p.x, p.y, p.z);
+  };
+  const n = rings[0]!.length;
+  const centreOf = (r: readonly THREE.Vector3[]): THREE.Vector3 => {
+    const c = new THREE.Vector3();
+    for (const p of r) c.add(p);
+    return c.multiplyScalar(1 / r.length);
+  };
+  for (let k = 0; k < rings.length - 1; k++) {
+    const lo = rings[k]!;
+    const hi = rings[k + 1]!;
+    const centre = centreOf(lo).add(centreOf(hi)).multiplyScalar(0.5);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = lo[i]!;
+      const b = lo[j]!;
+      const c = hi[j]!;
+      const d = hi[i]!;
+      const normal = new THREE.Vector3().crossVectors(b.clone().sub(a), d.clone().sub(a));
+      if (normal.lengthSq() < 1e-10) normal.crossVectors(c.clone().sub(b), d.clone().sub(b));
+      const out = a.clone().add(b).add(c).add(d).multiplyScalar(0.25).sub(centre);
+      out.y = 0;
+      if (normal.dot(out) >= 0) push(a, b, c, a, c, d);
+      else push(a, c, b, a, d, c);
+    }
+  }
+  if (capTop) {
+    const top = rings[rings.length - 1]!;
+    const c = centreOf(top);
+    for (let i = 0; i < n; i++) {
+      const p = top[i]!;
+      const q = top[(i + 1) % n]!;
+      const normal = new THREE.Vector3().crossVectors(p.clone().sub(c), q.clone().sub(c));
+      if (normal.y >= 0) push(c, p, q);
+      else push(c, q, p);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 /**

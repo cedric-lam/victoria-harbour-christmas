@@ -102,25 +102,28 @@ export const COLORS = {
 
   waterNear: 0x050d22,
   waterFar: 0x0e2148,
-  land: 0x161e36,
-  quay: 0x1c2a46,
+  /** Dark neutral ground, warmer and greyer than the water, so land and harbour read apart. */
+  land: 0x14161d,
+  quay: 0x262a36,
 
-  buildings: [0x182540, 0x1c2b49, 0x203150, 0x16203a, 0x243658, 0x1a2745],
-  buildingTop: 0x2e4166,
-  landmark: 0x2c4166,
+  /** Building bodies: dark and only faintly blue. The lit windows carry the night look, not the walls. */
+  buildings: [0x2a2f3e, 0x2e3343, 0x323848, 0x272c3a, 0x363c4d, 0x2c3141],
+  /** Roofs are within a shade of the bodies, so the city does not read as a toy model from above. */
+  buildingTop: 0x1d2029,
+  landmark: 0x2a3040,
   /** Bank of China Tower reads lighter than its neighbours, like its silver-blue glass. */
-  bankOfChina: 0x4a6590,
-  ifc: 0x3a5078,
-  icc: 0x34507c,
-  roofMetal: 0x354a6c,
+  bankOfChina: 0x3a4660,
+  ifc: 0x3a4152,
+  icc: 0x323a4e,
+  roofMetal: 0x20232c,
 
-  hillNear: 0x101a30,
-  hillFar: 0x16233f,
+  hillNear: 0x1a2236,
+  hillFar: 0x222c46,
 
-  paving: [0x1a2540, 0x1f2c4a],
-  kerb: 0x34476c,
+  paving: [0x1c1e26, 0x21232c],
+  kerb: 0x30343f,
   metal: 0x0a0e1a,
-  plaza: 0x2c3c5e,
+  plaza: 0x2c2e38,
 
   clockCream: 0xdccf9e,
   clockCreamShade: 0xb5a97e,
@@ -155,16 +158,17 @@ export const WINDOW_COLORS = [
 ] as const;
 
 export const LIGHTS = {
-  hemiSky: 0x7388b8,
-  hemiGround: 0x0e1220,
-  hemiIntensity: 1.9,
+  /** Dim and grey: it is what lights the roofs, and a bright blue sky light made them read as blue plastic. */
+  hemiSky: 0x3c4458,
+  hemiGround: 0x0c0d12,
+  hemiIntensity: 1.3,
   /** Moon, behind the far shore, so the skyline faces stay dark and the water catches glints. */
   moonColor: 0xc8d4f0,
   moonIntensity: 2.0,
   moonPosition: [-90, 70, -180] as const,
   /** A dim fill from the camera side so building faces keep a hint of form. */
-  fillColor: 0x8a96b8,
-  fillIntensity: 1.2,
+  fillColor: 0x9aa0b8,
+  fillIntensity: 2.4,
   fillPosition: [110, 70, 140] as const,
   /** Fog starts this far behind the camera's orbit centre and is complete at `fogFar`. */
   fogNear: 500,

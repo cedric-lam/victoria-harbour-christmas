@@ -105,47 +105,47 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
   const towardCameraZ = Math.cos(azimuth);
   const y = WORLD.waterY + 0.14;
 
+  const warm = new THREE.Color(0xff9238);
+  const dashColor = new THREE.Color();
+
   /**
-   * A shimmering strip. It starts bright at (x, z0) and fades to nothing `length` further on.
-   * It runs along the ground direction that points straight down the screen, so it reads as vertical.
-   * `dir` is 1 towards the camera and -1 away from it.
+   * The reflection of one light: a broken column of short, soft glints in the colour of the light, a little warmer,
+   * as on a rippled surface. It starts at (x, z0) and runs `length` along the ground direction that points down the
+   * screen (`dir` 1 towards the camera, -1 away). Each glint is a flat diamond, bright in the middle and fading to
+   * nothing at its ends, wider across the screen than down it. Some are skipped, so the column breaks up.
    */
   const streak = (x: number, z0: number, length: number, width: number, color: number, brightness: number, dir = 1): void => {
-    const segments = 3;
-    const c = new THREE.Color(color);
     const ux = towardCameraX * dir;
     const uz = towardCameraZ * dir;
-    // Sideways across the strip, on the ground.
     const sx = towardCameraZ;
     const sz = -towardCameraX;
-    let px = x;
-    let pz = z0;
-    let prevB = brightness;
-    for (let s = 1; s <= segments; s++) {
-      const f = s / segments;
-      const jitter = rng.range(-0.28, 0.28) * width;
-      const nx = x + ux * length * f + sx * jitter;
-      const nz = z0 + uz * length * f + sz * jitter;
-      const nb = brightness * (1 - f) * (s % 2 === 0 ? 0.75 : 1);
-      const w0 = (width * (1 - (s - 1) * 0.12)) / 2;
-      const w1 = (width * (1 - s * 0.12)) / 2;
+    dashColor.set(color).lerp(warm, 0.62);
+    const spacing = 0.85;
+    const count = Math.max(2, Math.round(length / spacing));
+    for (let i = 0; i < count; i++) {
+      if (rng.chance(0.28)) continue;
+      const f = (i + rng.range(-0.3, 0.3)) / count;
+      const along = f * length;
+      const drift = rng.range(-0.45, 0.45) * width;
+      const cx = x + ux * along + sx * drift;
+      const cz = z0 + uz * along + sz * drift;
+      const half = width * rng.range(0.45, 0.95) * (1 - 0.3 * f);
+      const thick = 0.22;
+      const glow = 1.35 * brightness * Math.pow(1 - f, 1.1) * rng.range(0.6, 1);
       batch.quad(
-        new THREE.Vector3(px - sx * w0, y, pz - sz * w0),
-        new THREE.Vector3(px + sx * w0, y, pz + sz * w0),
-        new THREE.Vector3(nx + sx * w1, y, nz + sz * w1),
-        new THREE.Vector3(nx - sx * w1, y, nz - sz * w1),
-        c,
-        [prevB, prevB, nb, nb],
+        new THREE.Vector3(cx - sx * half, y, cz - sz * half),
+        new THREE.Vector3(cx - ux * thick, y, cz - uz * thick),
+        new THREE.Vector3(cx + sx * half, y, cz + sz * half),
+        new THREE.Vector3(cx + ux * thick, y, cz + uz * thick),
+        dashColor,
+        [0, glow, 0, glow],
       );
-      px = nx;
-      pz = nz;
-      prevB = nb;
     }
   };
 
   // Mirrored windows of the skyline.
   for (const w of sources.windows) {
-    if (!w.always && !rng.chance(0.26)) continue;
+    if (!w.always && !rng.chance(0.3)) continue;
     const h = w.y - WORLD.waterY;
     const mx = w.x + h * cot * towardCameraX;
     const mz = w.z + h * cot * towardCameraZ;
@@ -158,10 +158,10 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     const fade = 1 - 0.85 * (into / waterSpan);
     if (w.always) {
       // Neon and outlined towers: a longer, brighter glint in the colour of the light.
-      streak(mx, mz, rng.range(7, 14), Math.max(1, w.width * 0.7), w.color, 0.62 * w.strength * Math.max(fade, 0.45));
+      streak(mx, mz, rng.range(9, 16), Math.max(1.4, w.width * 0.9), w.color, 1.1 * w.strength * Math.max(fade, 0.5));
       continue;
     }
-    streak(mx, mz, rng.range(4, 10), Math.max(0.8, w.width * 0.9), w.color, 0.62 * w.strength * Math.max(fade, 0.3));
+    streak(mx, mz, rng.range(5, 11), Math.max(1.1, w.width * 1.1), w.color, 0.95 * w.strength * Math.max(fade, 0.35));
   }
 
   // Waterfront lamps of the far shore.
@@ -170,14 +170,14 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     const mx = l.x + h * cot * towardCameraX;
     const mz = l.z + h * cot * towardCameraZ;
     if (mz < ISLAND_SHORE.zAt(mx) + 0.4 || !rng.chance(0.4)) continue;
-    streak(mx, mz, rng.range(3, 9), rng.range(0.5, 1.0), l.color, 0.36);
+    streak(mx, mz, rng.range(3, 8), rng.range(0.9, 1.4), l.color, 0.7);
   }
 
   // Lamps on the near promenade throw light onto the water beside the quay, and a pool on the paving.
   for (const lamp of sources.lamps) {
     // The curve of the shore decides where the water starts in front of the lamp.
     const edge = KOWLOON_SHORE.zAt(lamp.x) - 0.3;
-    streak(lamp.x - 0.4, edge, rng.range(2.5, 4.5), 0.8, 0xffe6a8, 0.2, -1);
+    streak(lamp.x - 0.4, edge, rng.range(2.5, 4.5), 1.1, 0xffe6a8, 0.24, -1);
     batch.pool(lamp.x, 0.2, lamp.z, 3.6, 0xffe6a8, 0.22, 10);
   }
 
@@ -189,7 +189,7 @@ export function buildWaterLight(sources: WaterLightSources): VertexBatch {
     const offset = (i - 4) * 0.95 + rng.range(-0.3, 0.3);
     const color = sources.treeColors[i % sources.treeColors.length]!;
     const sx = sources.treeX + offset;
-    streak(sx, KOWLOON_SHORE.zAt(sx) - 0.3, rng.range(5, 10.5), rng.range(0.7, 1.2), color, 0.42 - Math.abs(i - 4) * 0.04, -1);
+    streak(sx, KOWLOON_SHORE.zAt(sx) - 0.3, rng.range(5, 9), rng.range(1.1, 1.6), color, 0.4 - Math.abs(i - 4) * 0.035, -1);
   }
   // A soft glow around the tree, turned to face the default camera. It makes the small tree stand out
   // without making the tree any bigger. The tree's own body hides the half of it that is behind.

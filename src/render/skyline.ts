@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { COLORS, SIZES, WORLD } from "./config";
+import { CAMERA, COLORS, SIZES, WORLD } from "./config";
 import {
   addFaceGlow,
   addFacadeWindows,
@@ -381,7 +381,7 @@ function accents(b: Builder, w: number, d: number, h: number): void {
   }
 }
 
-export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
+export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: number, inland: number) => number): Skyline {
   const body = new Shape();
   const windowLights: WindowLight[] = [];
   const b: Builder = {
@@ -417,7 +417,17 @@ export function buildSkyline(glow: VertexBatch, rng: Rng): Skyline {
   b.records.push({ ...wheel, x: b.originX, z: b.originZ, side: "island" });
 
   buildIslandRows(b);
-  buildKowloonRows(b);
+  buildMidLevels(b, islandGroundAt);
+  // Kowloon landmarks stay visible from this fraction of their height up.
+  const sight: SightTarget[] = LANDMARKS.filter((l) => l.side === "kowloon").map((l) => {
+    const r = b.records.find((rec) => Math.hypot(rec.x - toWorld(l.px[0], l.px[1]).x, rec.z - toWorld(l.px[0], l.px[1]).z) < 0.01)!;
+    const w = toWorld(l.px[0], l.px[1]);
+    return { x: w.x, z: w.z, radius: Math.min(l.radius, 12), from: r.height * 0.4 };
+  });
+  buildKowloonGrid(b, sight);
+  body.placement = null;
+  glow.placement = null;
+  buildStreets(glow, islandGroundAt);
 
   body.placement = null;
   glow.placement = null;
@@ -463,69 +473,205 @@ function buildIslandRows(b: Builder): void {
   });
 }
 
-/** Tallest allowed height on each Kowloon row. The front row (nearest the water) is tallest, so the camera sees every row. */
-const KOWLOON_ROWS: readonly { readonly inland: number; readonly maxHeight: number }[] = [
-  { inland: 16, maxHeight: SIZES.kowloonTallestMax },
-  { inland: 26, maxHeight: 36 },
-  { inland: 36, maxHeight: 28 },
-  { inland: 46, maxHeight: 22 },
-  { inland: 56, maxHeight: 22 },
-  { inland: 66, maxHeight: 20 },
+/**
+ * The Mid-Levels: slim residential towers standing on the slopes behind the city, each on the hill surface,
+ * climbing about halfway up before the steep upper slopes and the Peak. This is what makes the Island read as a
+ * city on solid land rising to the hills, not a strip along the water.
+ */
+const MID_LEVELS: readonly { readonly inland: number; readonly maxGround: number }[] = [
+  { inland: 53, maxGround: 13 },
+  { inland: 59, maxGround: 14 },
+  { inland: 65, maxGround: 14 },
 ];
 
-/**
- * Four rows along the Kowloon shore behind the promenade, dense and lit like the Island. The camera sees them
- * from the land side, so they are turned to show their windows to it, and they step down as they come inland.
- */
-function buildKowloonRows(b: Builder): void {
-  b.side = "kowloon";
-  b.pitchScale = 1.2;
-  const tip = toWorld(LANDMARK_PX.tree[0], LANDMARK_PX.tree[1]);
-  for (const row of KOWLOON_ROWS) {
-    // From the far west reclamation to Hung Hom and the Kai Tak runway.
-    let x = -190;
-    while (x < 140) {
-      const w = b.rng.range(6, 10.5);
-      const d = b.rng.range(6, 9);
-      const cx = KOWLOON_SHORE.advance(x, w / 2);
-      x = KOWLOON_SHORE.advance(x, w + b.rng.range(0.3, 1.5));
-      if (Math.abs(KOWLOON_SHORE.slopeAt(cx)) > 2.2) continue;
-
-      const inland = row.inland + b.rng.range(-0.8, 0.8);
-      const p = KOWLOON_SHORE.pointInland(cx, inland);
-      if (insideLandmark(p.x, p.z, Math.max(w, d)) || insidePlaza(p.x, p.z, Math.max(w, d))) continue;
-
-      // The peninsula tip is low-rise, so the clock tower and the tree stay in view. West Kowloon (the open
-      // cultural district) is low as well. Tower blocks stand on Hung Hom and along the west coast.
-      const nearTip = Math.hypot(p.x - tip.x, p.z - tip.z) < 38;
-      const westKowloon = p.x > 62;
-      let cap = row.maxHeight;
-      if (nearTip) cap = Math.min(cap, 17);
-      if (westKowloon) cap = Math.min(cap, 12);
-      // Buildings in front of a Kowloon landmark (nearer the camera) stay low, so the landmark shows.
-      const hide = LANDMARK_WORLD.some(
-        (l) => l.side === "kowloon" && Math.hypot(p.x - l.x, p.z - l.z) < 26 && p.z > l.z,
-      );
-      if (hide) cap = Math.min(cap, 9);
-
-      const kind: BuildingKind = cap >= 30 ? b.rng.weighted([{ value: "high", weight: 2 }, { value: "tower", weight: 3 }, { value: "mid", weight: 2 }]) : cap >= 16 ? b.rng.weighted([{ value: "mid", weight: 4 }, { value: "high", weight: 3 }]) : "low";
-      const h = Math.min(cap, heightForKowloon(kind, b.rng));
-      placeOnShore(b, KOWLOON_SHORE, cx, inland);
-      addGeneric(b, 0, 0, w, d, kind, h);
+function buildMidLevels(b: Builder, groundAt: (x: number, inland: number) => number): void {
+  b.side = "island";
+  b.pitchScale = 1.6;
+  for (const row of MID_LEVELS) {
+    let x = -260;
+    while (x < 260) {
+      const w = b.rng.range(5, 8);
+      const d = b.rng.range(5, 7.5);
+      const cx = ISLAND_SHORE.advance(x, w / 2);
+      x = ISLAND_SHORE.advance(x, w + b.rng.range(0.8, 3.5));
+      if (Math.abs(ISLAND_SHORE.slopeAt(cx)) > 2.2) continue;
+      const inland = row.inland + b.rng.range(-1.5, 1.5);
+      // Stand on the lowest point under the footprint, sunk a little, so no corner floats over the slope.
+      const ground = Math.min(groundAt(cx - w / 2, inland), groundAt(cx + w / 2, inland), groundAt(cx, inland - d / 2));
+      if (ground > row.maxGround) continue;
+      const p = ISLAND_SHORE.pointInland(cx, inland);
+      const kind: BuildingKind = b.rng.chance(0.55) ? "high" : "mid";
+      // Kept low enough that the upper slopes and the Peak still show above them.
+      const h = kind === "high" ? b.rng.range(13, 19) : b.rng.range(8, 13);
+      const m = placementAt(p.x, p.z, ISLAND_SHORE.smoothHeadingAt(cx), ground - 1.5);
+      b.body.placement = m;
+      b.glow.placement = m;
+      b.originX = p.x;
+      b.originZ = p.z;
+      addGeneric(b, 0, 0, w, d, kind, h + 1.5);
     }
   }
 }
 
-function heightForKowloon(kind: BuildingKind, rng: Rng): number {
-  switch (kind) {
-    case "low":
-      return rng.range(SIZES.lowRise.min, SIZES.lowRise.max + 2);
-    case "mid":
-      return rng.range(SIZES.midRise.min, SIZES.midRise.max + 2);
-    case "high":
-      return rng.range(SIZES.midRise.max + 1, SIZES.skylineTowerMin + 6);
-    default:
-      return rng.range(SIZES.skylineTowerMin + 4, SIZES.kowloonTallestMax);
+// --- Kowloon: a street grid filling the land --------------------------------------------------
+
+const DEG = Math.PI / 180;
+/** Horizontal direction towards the default camera, and how fast a line of sight rises over the ground. */
+const TO_CAMERA = { x: Math.sin(CAMERA.azimuthDeg * DEG), z: Math.cos(CAMERA.azimuthDeg * DEG) };
+const SIGHT_RISE = Math.tan(CAMERA.elevationDeg * DEG);
+
+/** Something on Kowloon that buildings between it and the default camera must not hide. */
+interface SightTarget {
+  readonly x: number;
+  readonly z: number;
+  /** Half its width across the line of sight. */
+  readonly radius: number;
+  /** It must stay visible from this height up. */
+  readonly from: number;
+}
+
+/**
+ * The tallest a building at (x, z), `size` across, may be without hiding any target from the default camera. A
+ * line of sight leaves the target at height `from` and rises `SIGHT_RISE` per unit towards the camera, so a
+ * building that stands on that line must stay under it.
+ */
+function sightCap(targets: readonly SightTarget[], x: number, z: number, size: number): number {
+  let cap = Infinity;
+  for (const t of targets) {
+    const dx = x - t.x;
+    const dz = z - t.z;
+    const along = dx * TO_CAMERA.x + dz * TO_CAMERA.z;
+    if (along <= 0) continue;
+    const across = Math.abs(dx * TO_CAMERA.z - dz * TO_CAMERA.x);
+    if (across > t.radius + size / 2) continue;
+    cap = Math.min(cap, t.from + Math.max(0, along - size / 2) * SIGHT_RISE);
+  }
+  return cap;
+}
+
+const GRID = { pitchX: 10.5, pitchZ: 10.5, street: 2.4, minX: -178, maxX: 168, maxZ: 150 } as const;
+
+/** True when (x, z) is on Kowloon land, at least `margin` back from the water's edge. */
+function onKowloon(x: number, z: number, margin: number): boolean {
+  return z > KOWLOON_SHORE.zAt(x) + margin && KOWLOON_SHORE.distanceTo(x, z) > margin;
+}
+
+/**
+ * Kowloon as a city: a street grid (Nathan Road runs north-south, so does the grid) over the whole of the land
+ * behind the promenade, one or two buildings to a block. Every block faces the camera. Heights are capped so no
+ * building hides the tree, the clock tower or a Kowloon landmark from the default camera, and so the rows nearest
+ * the water do not cover the harbour.
+ */
+function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
+  b.side = "kowloon";
+  const tree = { x: PLACES.tree.x, z: PLACES.tree.z };
+  const targets: SightTarget[] = [
+    { ...tree, radius: 10, from: 0 },
+    { x: PLACES.clockTower.x, z: PLACES.clockTower.z, radius: 3.5, from: 2 },
+    ...landmarks,
+  ];
+  for (let gx = GRID.minX; gx <= GRID.maxX; gx += GRID.pitchX) {
+    for (let gz = -40; gz <= GRID.maxZ; gz += GRID.pitchZ) {
+      const split = b.rng.chance(0.4);
+      const parts = split ? 2 : 1;
+      for (let k = 0; k < parts; k++) {
+        const blockW = GRID.pitchX - GRID.street;
+        const w = split ? blockW / 2 - 0.4 : blockW - b.rng.range(0, 1.4);
+        const d = GRID.pitchZ - GRID.street - b.rng.range(0, 2.2);
+        const cx = gx + (split ? (k - 0.5) * (blockW / 2 + 0.4) : 0) + b.rng.range(-0.3, 0.3);
+        const cz = gz + b.rng.range(-0.4, 0.4);
+        const size = Math.max(w, d);
+        // On land, behind the promenade: the whole footprint clear of the water and the paving.
+        if (!onKowloon(cx - w / 2, cz - d / 2, 2) || !onKowloon(cx + w / 2, cz - d / 2, 2)) continue;
+        if (KOWLOON_SHORE.distanceTo(cx, cz) < 12 + size / 2) continue;
+        if (insideLandmark(cx, cz, size) || insidePlaza(cx, cz, size)) continue;
+
+        let h = b.rng.weighted([
+          { value: b.rng.range(6, 12), weight: 28 },
+          { value: b.rng.range(12, 22), weight: 44 },
+          { value: b.rng.range(22, 32), weight: 22 },
+          { value: b.rng.range(32, 42), weight: 6 },
+        ]);
+        // West Kowloon's south shore is the cultural district park: low pavilions.
+        if (cx > 62 && cz < 52) h = Math.min(h, 7);
+        // Near the water the city stays under the Island skyline, so the harbour shows between them.
+        const fromWater = KOWLOON_SHORE.distanceTo(cx, cz);
+        h = Math.min(h, 22 + fromWater * 0.45);
+        // The cap is for the body. Roof caps, plant rooms and lit roof edges add up to about 2.5 more, so leave room.
+        h = Math.min(h, sightCap(targets, cx, cz, size) - 3);
+        if (h < 4) continue;
+        b.pitchScale = cz > 90 ? 1.6 : 1.25;
+        const kind: BuildingKind = h >= SIZES.skylineTowerMin ? "tower" : h > SIZES.midRise.max ? "high" : h >= SIZES.midRise.min ? "mid" : "low";
+        placeAt(b, cx, cz, b.rng.range(-0.04, 0.04));
+        addGeneric(b, 0, 0, w, d, kind, h);
+      }
+    }
+  }
+}
+
+/**
+ * The streets between the blocks: a faint warm line down every street and a street lamp every few units, on land
+ * only. Kowloon's grid, and on the Island the roads that run along the shore and up the hills.
+ */
+function buildStreets(glow: VertexBatch, groundAt: (x: number, inland: number) => number): void {
+  const lamp = (x: number, y: number, z: number): void => {
+    glow.quad(
+      new THREE.Vector3(x - 0.3, y, z + 0.3),
+      new THREE.Vector3(x + 0.3, y, z + 0.3),
+      new THREE.Vector3(x + 0.3, y, z - 0.3),
+      new THREE.Vector3(x - 0.3, y, z - 0.3),
+      0xffc27a,
+      [0.95, 0.95, 0.95, 0.95],
+    );
+  };
+  const road = (ax: number, az: number, bx: number, bz: number, y: number): void => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const sx = (-dz / len) * 0.75;
+    const sz = (dx / len) * 0.75;
+    glow.quad(
+      new THREE.Vector3(ax - sx, y, az - sz),
+      new THREE.Vector3(ax + sx, y, az + sz),
+      new THREE.Vector3(bx + sx, y, bz + sz),
+      new THREE.Vector3(bx - sx, y, bz - sz),
+      0x4a3a26,
+      [0.42, 0.42, 0.42, 0.42],
+    );
+  };
+  const clear = (x: number, z: number): boolean => !insideLandmark(x, z, 1) && !insidePlaza(x, z, 1);
+
+  // Kowloon: the lines halfway between the blocks.
+  const step = 5.25;
+  for (let gx = GRID.minX - GRID.pitchX / 2; gx <= GRID.maxX + GRID.pitchX; gx += GRID.pitchX) {
+    for (let z = -40; z < GRID.maxZ; z += step) {
+      if (!onKowloon(gx, z, 8) || !onKowloon(gx, z + step, 8) || !clear(gx, z)) continue;
+      road(gx, z, gx, z + step, 0.06);
+      lamp(gx + 0.9, 0.1, z);
+    }
+  }
+  for (let gz = -40 - GRID.pitchZ / 2; gz <= GRID.maxZ; gz += GRID.pitchZ) {
+    for (let x = GRID.minX; x < GRID.maxX; x += step) {
+      if (!onKowloon(x, gz, 8) || !onKowloon(x + step, gz, 8) || !clear(x, gz)) continue;
+      road(x, gz, x + step, gz, 0.06);
+      lamp(x, 0.1, gz + 0.9);
+    }
+  }
+
+  // The Island: roads along the shore between the rows, and on up the slopes.
+  for (const inland of [5, 14.5, 23.5, 32.5, 41.5, 50, 56, 62]) {
+    let x = -280;
+    while (x < 280) {
+      const next = ISLAND_SHORE.advance(x, step);
+      const p = ISLAND_SHORE.pointInland(x, inland);
+      const q = ISLAND_SHORE.pointInland(next, inland);
+      const y = groundAt(x, inland);
+      if (y < 15 && Math.abs(ISLAND_SHORE.slopeAt(x)) < 2.2 && clear(p.x, p.z)) {
+        if (y < 0.5) road(p.x, p.z, q.x, q.z, 0.06);
+        lamp(p.x, y + 0.25, p.z);
+      }
+      x = next;
+    }
   }
 }
 
@@ -539,8 +685,8 @@ export interface FarShoreLight {
 }
 
 /**
- * Ground behind the skyline, the quay wall and kerb at the water's edge, and a string of waterfront lamps.
- * All of it follows the traced Island shore, corner by corner.
+ * The Island ground: the whole polygon south of the traced shore, so the city and the hills stand on solid land
+ * with no gap. Then the quay wall and kerb at the water's edge, and a string of waterfront lamps.
  */
 export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lights: FarShoreLight[] } {
   const ground = new Shape();
@@ -551,14 +697,13 @@ export function buildFarShore(glow: VertexBatch, rng: Rng): { ground: Shape; lig
       const p = ISLAND_SHORE.pointInland(x, inland);
       return new THREE.Vector3(p.x, y, p.z);
     });
-
-  // Land: from the water's edge back to well behind the hills.
-  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(100, WORLD.groundY), up), COLORS.land);
+  // It runs back to just behind the hills: further, and its far edge would show above them as a straight line.
+  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(98, WORLD.groundY), up), COLORS.land);
   // Quay wall facing the water, and a raised kerb along the top of it.
   const toWater = new THREE.Vector3(0, 0, 1);
   ground.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY - 2.4), toWater), COLORS.quay);
-  ground.add(stripGeometry(edge(0, WORLD.groundY + 0.25), edge(1.1, WORLD.groundY + 0.25), up), COLORS.quay);
-  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.quay);
+  ground.add(stripGeometry(edge(0, WORLD.groundY + 0.25), edge(1.1, WORLD.groundY + 0.25), up), COLORS.kerb);
+  ground.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.kerb);
 
   const lights: FarShoreLight[] = [];
   let x = -300;

@@ -146,6 +146,21 @@ export class Shoreline {
     return x + distance / Math.hypot(1, this.slopeAt(x));
   }
 
+  /** Shortest distance from (x, z) to the traced shoreline. */
+  distanceTo(x: number, z: number): number {
+    let best = Infinity;
+    const c = this.corners;
+    for (let i = 0; i < c.length - 1; i++) {
+      const a = c[i]!;
+      const b = c[i + 1]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      best = Math.min(best, Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)));
+    }
+    return best;
+  }
+
   /** The x of every corner. */
   get breaks(): number[] {
     return this.corners.map((c) => c.x);

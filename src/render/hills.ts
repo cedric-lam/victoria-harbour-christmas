@@ -50,7 +50,7 @@ const LAYERS: readonly LayerSpec[] = [
       { x: 230, height: 14, width: 60 },
     ],
     color: COLORS.hillFar,
-    colorTop: 0x1d2c4c,
+    colorTop: 0x2c3a5c,
     seed: 11,
     contourStrings: 7,
     roadStrings: 3,
@@ -71,7 +71,7 @@ const LAYERS: readonly LayerSpec[] = [
       { x: 270, height: 11, width: 66 },
     ],
     color: COLORS.hillNear,
-    colorTop: 0x16233c,
+    colorTop: 0x243050,
     seed: 23,
     contourStrings: 6,
     roadStrings: 2,
@@ -180,6 +180,14 @@ class HillLayer {
       : c.clone().add(d.clone().sub(c).multiplyScalar(1 - u)).add(b.clone().sub(c).multiplyScalar(1 - v));
   }
 
+  /** Height of the surface at shore position x, `inland` units behind the shore. 0 in front of the slope. */
+  heightInland(x: number, inland: number): number {
+    const s = this.spec;
+    if (inland <= s.frontOffset) return WORLD.groundY;
+    const t = Math.min(1, (inland - s.frontOffset) / (s.ridgeOffset - s.frontOffset));
+    return this.pointAt(x, t).y;
+  }
+
   /** The highest vertex of the layer, in world coordinates. */
   summit(): THREE.Vector3 {
     let best = new THREE.Vector3(0, -Infinity, 0);
@@ -252,6 +260,8 @@ export interface Hills {
   readonly farthestZ: number;
   /** Height of the highest hill above the water. */
   readonly peakHeight: number;
+  /** Height of the Island ground at shore position x, `inland` units behind the Island shore: 0 on the flat, rising up the hills. */
+  readonly islandGroundAt: (x: number, inland: number) => number;
   readonly lightCount: number;
 }
 
@@ -332,6 +342,8 @@ export function buildHills(glow: VertexBatch): Hills {
     summit: peakLayer.summit(),
     farthestZ: farthest,
     peakHeight: Math.max(...layers.map((l) => l.maxHeight)) - WORLD.groundY,
+    islandGroundAt: (x, inland) =>
+      Math.max(...layers.filter((l) => l.spec.side < 0).map((l) => l.heightInland(x, inland))),
     lightCount,
   };
 }

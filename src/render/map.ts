@@ -52,14 +52,13 @@ export const KOWLOON_COAST: readonly MapPoint[] = [
   [694, 189], // Hung Hom Bay
   [707, 150],
   [718, 95],
-  [728, 30],
-  [760, -20],
-  [800, 12], // the Kai Tak runway
-  [860, 52],
-  [930, 100],
-  [1000, 150],
-  [1070, 190],
+  [728, 30], // To Kwa Wan: the shore turns north along Kowloon Bay
+  [738, -60],
+  [748, -400],
 ];
+
+/** The Kai Tak runway: a long strip of land out into Kowloon Bay, from its root to its tip (the cruise terminal). */
+export const KAI_TAK_RUNWAY = { root: [806, -6], tip: [1006, 166], halfWidth: 11 } as const;
 
 /**
  * The north edge of Hong Kong Island, west to east: Kennedy Town, Sheung Wan, Central, Admiralty, Wan Chai,
@@ -119,7 +118,7 @@ export const LANDMARK_PX = {
   icc: [355, 172],
   // Hong Kong Island.
   twoIfc: [328, 396],
-  oneIfc: [338, 404],
+  oneIfc: [347, 409],
   observationWheel: [364, 392],
   bankOfChina: [363, 467],
   centralPlaza: [492, 466],

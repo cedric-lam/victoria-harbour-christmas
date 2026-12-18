@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CHRISTMAS_COLORS, COLORS, SIZES, WORLD } from "./config";
 import { placementAt, prim, Shape, stripGeometry, type VertexBatch } from "./geometry";
+import { KAI_TAK_RUNWAY, MAP_SCALE, toWorld } from "./map";
 import { KOWLOON_SHORE, PLACES, shoreSamples } from "./shore";
 
 export interface LampRecord {
@@ -161,8 +162,10 @@ export function buildPromenade(glow: VertexBatch): Promenade {
       return new THREE.Vector3(p.x, y, p.z);
     });
 
-  // Land behind the water's edge, the quay wall down to the water, and a kerb along the top.
-  body.add(stripGeometry(edge(0, WORLD.groundY), edge(220, WORLD.groundY), up), COLORS.land);
+  // The Kowloon ground: the whole polygon north of the traced shore, so the peninsula is joined to the land behind
+  // it with no gap. Then the quay wall down to the water, and a kerb along the top.
+  const far = xs.map((x) => new THREE.Vector3(x, WORLD.groundY, 420));
+  body.add(stripGeometry(edge(0, WORLD.groundY), far, up), COLORS.land);
   body.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY - 2.4), toWater), COLORS.quay);
   body.add(stripGeometry(edge(0, WORLD.groundY + 0.25), edge(1.1, WORLD.groundY + 0.25), up), COLORS.kerb);
   body.add(stripGeometry(edge(0, WORLD.groundY), edge(0, WORLD.groundY + 0.25), toWater), COLORS.kerb);
@@ -241,6 +244,19 @@ export function buildPromenade(glow: VertexBatch): Promenade {
     }
     x = KOWLOON_SHORE.advance(x, 15);
   }
+
+  // The Kai Tak runway, a strip of land out into Kowloon Bay, with its quay walls.
+  const root = toWorld(KAI_TAK_RUNWAY.root[0], KAI_TAK_RUNWAY.root[1]);
+  const tip = toWorld(KAI_TAK_RUNWAY.tip[0], KAI_TAK_RUNWAY.tip[1]);
+  const length = Math.hypot(tip.x - root.x, tip.z - root.z);
+  const width = KAI_TAK_RUNWAY.halfWidth * 2 * MAP_SCALE;
+  const angle = -Math.atan2(tip.z - root.z, tip.x - root.x);
+  body.add(prim.box(length, 2.6, width), COLORS.land, {
+    x: (root.x + tip.x) / 2,
+    y: -1.3,
+    z: (root.z + tip.z) / 2,
+    ry: angle,
+  });
 
   const clock = buildClockTower(glow);
   return { body, clockTower: clock.shape, lamps, clockTowerHeight: clock.height };

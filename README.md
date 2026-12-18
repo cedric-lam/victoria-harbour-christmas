@@ -32,6 +32,7 @@ harbour.proportions()   // tree vs buildings, with the measured heights
 harbour.framing()      // both shores in frame? water share, tree and Two IFC on screen
 harbour.shores()       // width of the harbour along its length, from the traced shores
 harbour.landmarks()    // each landmark: placed map pixel, real map pixel, offset, height
+harbour.view(-7, 46, 2) // the default angle, zoomed 2x, for a close look at the landmarks
 harbour.stats()         // draw calls and triangles
 ```
 

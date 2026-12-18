@@ -81,9 +81,9 @@ export class HarbourScene {
     const rng = new Rng(1224);
     const glow = new VertexBatch();
 
-    const skyline: Skyline = buildSkyline(glow, rng);
     const farShore = buildFarShore(glow, rng);
     const hills = buildHills(glow);
+    const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt);
     const promenade: Promenade = buildPromenade(glow);
 
     const tree = buildChristmasTree(treeMaterial, treeLightMaterial, starMaterial);
