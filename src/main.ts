@@ -27,13 +27,25 @@ const hud = new Hud(document.body, {
   mapView: params.has("map"),
   snowOn: !reducedMotion?.matches,
   onSnow: setSnow,
+  // The Symphony of Lights and the fireworks are off until clicked.
+  onSymphony: (on) => {
+    parts.symphony.set(on);
+    renderer.invalidate();
+  },
+  onFireworks: (on) => {
+    if (on) parts.fireworks.start();
+    else parts.fireworks.stop();
+    renderer.invalidate();
+  },
   onMusic: (on) => {
     if (on) void music.start();
     else music.stop();
   },
 });
 setSnow(!reducedMotion?.matches);
+renderer.harbour.setAmbientMotion(!reducedMotion?.matches);
 reducedMotion?.addEventListener?.("change", (e) => {
+  renderer.harbour.setAmbientMotion(!e.matches);
   if (e.matches) {
     setSnow(false);
     hud.snow.set(false);
@@ -56,9 +68,13 @@ if (import.meta.env.DEV) {
   (window as unknown as { harbour: unknown }).harbour = createDevTools(renderer, { music, treeClick, hud });
 }
 
-/** The frame loop: moves the snow, the ferry and the tree show, and draws. */
+/** The frame loop: moves everything that moves, draws, and keeps the HUD and the sound in step. */
 function frame(now: number): void {
   if (renderer.frame(now)) hud.update(renderer.stats);
+  // A soft thump and crackle for each firework, only while the music is on.
+  for (const e of renderer.harbour.takeFireworkEvents()) music.firework(e.kind);
+  // The fireworks button goes back to off when the show ends by itself.
+  if (hud.fireworks.isOn && !parts.fireworks.isRunning) hud.fireworks.set(false);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

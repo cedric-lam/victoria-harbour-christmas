@@ -78,6 +78,135 @@ export const FERRY = {
   startShare: 0.25,
 } as const;
 
+/**
+ * The other boats (Session 2, review 2). Every route repeats within `commonPeriod` seconds (three Star Ferry round
+ * trips), so sailing them all for one common period checks them for good (`harbour.boatCheck()`). Waypoints are
+ * map pixels. The offsets were chosen by searching every second of the period for the timetables that keep the
+ * crossing boats furthest apart.
+ */
+export const BOATS = {
+  commonPeriod: 228,
+  cargo: { length: 34, beam: 6 },
+  largeFerry: { length: 18, beam: 4.4 },
+  junk: { length: 10, beam: 2.8 },
+  launch: { length: 5.5, beam: 1.9 },
+  routes: {
+    /** In from Lei Yue Mun in the east, along the middle of the fairway, out past Kennedy Town in the west. */
+    cargo: {
+      waypoints: [
+        [1160, 270], [1000, 262], [860, 268], [760, 282], [690, 300], [620, 330], [560, 352], [470, 362],
+        [400, 350], [330, 318], [250, 306], [150, 312], [0, 302], [-120, 292], [-270, 288],
+      ] as [number, number][],
+      travelSeconds: 190,
+      offset: 142,
+    },
+    /** The cross-harbour ferry between Hung Hom and North Point. */
+    largeFerry: { hungHom: [610, 214] as [number, number], northPoint: [770, 308] as [number, number], crossingSeconds: 42, pauseSeconds: 15, offset: 0 },
+    /** The junk cruising off Wan Chai and the Convention Centre. */
+    junk: {
+      waypoints: [[520, 388], [548, 374], [600, 370], [648, 380], [660, 393], [630, 405], [575, 409], [535, 403]] as [number, number][],
+      period: 114,
+      offset: 0,
+    },
+    /** A launch off Tsim Sha Tsui East and Hung Hom. */
+    launchEast: {
+      waypoints: [[540, 318], [562, 303], [584, 290], [598, 292], [590, 305], [568, 318], [548, 330]] as [number, number][],
+      period: 76,
+      offset: 0,
+    },
+    /** A launch off West Kowloon, in front of ICC. */
+    launchWest: {
+      waypoints: [[296, 262], [330, 256], [362, 264], [360, 280], [328, 286], [298, 278]] as [number, number][],
+      period: 57,
+      offset: 0,
+    },
+  },
+} as const;
+
+/** The Observation Wheel's turning parts (Session 2, review 2). */
+export const WHEEL = {
+  radius: 8,
+  hubY: 10.4,
+  rimZ: 0.7,
+  gondolas: 20,
+  /** Seconds for one full turn: slow and calm, like the real wheel's few turns a ride. */
+  turnSeconds: 150,
+} as const;
+
+/**
+ * The Symphony of Lights. Colours are the natural night palette: warm white, gold, green, red, a cool white-blue
+ * and amber. No pink, magenta or teal. Every sweep takes tens of seconds and every colour change cross-fades.
+ */
+export const SYMPHONY = {
+  palette: [0xfff0d0, 0xffc860, 0x4fd27a, 0xe8453c, 0xb8ccff, 0xffa040] as const,
+  lasersPerRoof: 3,
+  laserLength: 150,
+  laserWidth: 2.4,
+  /** Radians above the horizon, and how far either way they sweep (radians), how fast (radians a second). */
+  laserElevation: 0.85,
+  laserSweep: 0.7,
+  laserSpeed: 0.22,
+  searchLength: 210,
+  searchWidth: 10,
+  searchElevation: 0.22,
+  searchSweep: 0.55,
+  searchSpeed: 0.13,
+  beamStrength: 0.5,
+  outlineStrength: 0.85,
+  fadeSeconds: 1.6,
+} as const;
+
+/** Fireworks over the middle of the harbour: about 26 seconds, from barges on the water. Natural colours only. */
+export const FIREWORKS = {
+  spanX: [-60, 40] as const,
+  height: [92, 118] as const,
+  colors: [0xffc860, 0xe8453c, 0x4fd27a, 0xfff2d8, 0xb8ccff, 0xffa040] as const,
+  /** Seconds of the main show, then the finale. */
+  mainSeconds: 20,
+  finaleShells: 8,
+  sparks: 130,
+  /** Point sizes in CSS pixels at zoom 1. */
+  flashSize: 90,
+  sparkSize: [5, 8] as const,
+} as const;
+
+/** Santa's sleigh: crosses the sky high over the Island hills now and then. */
+export const SLEIGH = {
+  periodSeconds: 95,
+  /** First crossing this many seconds into each period. */
+  startSeconds: 20,
+  crossSeconds: 24,
+  /** East (negative x) to west. */
+  fromX: -240,
+  toX: 240,
+  height: 96,
+  rise: 5,
+  z: -92,
+  scale: 1,
+} as const;
+
+/** The drones that form a Christmas tree over the harbour during the tree's light show. */
+export const DRONES = {
+  /**
+   * Over the open water east of the Tsim Sha Tsui tip, low enough that the default view sees the tree against the
+   * dark water. Higher up it would sit in front of the lit Island skyline and disappear into it.
+   */
+  centre: [-80, -12] as const,
+  base: 10,
+  height: 28,
+  width: 20,
+  spacing: 2.4,
+  /** Each light's radius; the star on top is larger. */
+  size: 0.8,
+  starSize: 1.2,
+  /** Where they lift off: the water just below the tree. */
+  launch: [-80, -4] as const,
+  flySeconds: 7,
+} as const;
+
+/** The Peak Tram: up and down its track, pausing at each end. */
+export const TRAM = { rideSeconds: 40, pauseSeconds: 12 } as const;
+
 /** Falling snow (Session 2): one draw call of soft points over the whole harbour. */
 export const SNOW = {
   count: 16000,
@@ -122,6 +251,8 @@ export const MUSIC = {
   volume: 0.25,
   /** Seconds per eighth note. Silent Night in 6/8 at a calm pace. */
   eighth: 0.34,
+  /** Peak level of a firework's thump, before the master volume: soft, under the music. */
+  fireworkLevel: 0.35,
 } as const;
 
 export const CAMERA = {

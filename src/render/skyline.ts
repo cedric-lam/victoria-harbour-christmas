@@ -4,6 +4,7 @@ import type { WindowLight } from "./facade";
 import { placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { addGeneric, classify, type District } from "./buildings";
+import { hash3, type TwinkleBatch } from "./twinkle";
 import {
   bankOfChina,
   centralPlaza,
@@ -20,13 +21,36 @@ import {
   twoIfc,
 } from "./landmarks";
 import { LANDMARK_PX, toWorld } from "./map";
+import { buildPeakTower } from "./peak-tower";
 import type { Rng } from "./rng";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES, shoreSamples, type Shoreline } from "./shore";
 
 export type { BuildingKind, BuildingRecord } from "./building-kit";
 
+export interface ShowRing {
+  readonly points: THREE.Vector3[];
+  readonly width: number;
+  /** Which landmark it belongs to, and how far up it is among that landmark's outlines (0 is the first drawn). */
+  readonly group: number;
+  readonly level: number;
+}
+export interface ShowBeam {
+  readonly origin: THREE.Vector3;
+  readonly searchlight: boolean;
+  readonly group: number;
+  readonly side: "island" | "kowloon";
+}
+export interface ShowData {
+  readonly rings: ShowRing[];
+  readonly beams: ShowBeam[];
+}
+
 export interface Skyline {
   readonly body: Shape;
+  /** What the Symphony of Lights uses: every lit outline of a landmark and every rooftop beam, in world space. */
+  readonly show: ShowData;
+  /** The Peak Tram's track, from Garden Road up to the Peak Tower. */
+  readonly tramTrack: THREE.Vector3[];
   readonly records: BuildingRecord[];
   /** Lit windows on the harbour side, for the reflections in the water. */
   readonly windowLights: WindowLight[];
@@ -173,10 +197,23 @@ function insidePlaza(x: number, z: number, size: number): boolean {
   return PLAZA_CLEAR.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + size * 0.5);
 }
 
-export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: number, inland: number) => number): Skyline {
+export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: number, inland: number) => number, twinkle?: TwinkleBatch): Skyline {
   const body = new Shape();
   const windowLights: WindowLight[] = [];
+  const show: ShowData = { rings: [], beams: [] };
+  let group = -1;
+  let level = 0;
   const b: Builder = {
+    show: {
+      ring(points, width) {
+        const m = glow.placement;
+        show.rings.push({ points: points.map((p) => (m ? p.clone().applyMatrix4(m) : p.clone())), width, group, level: level++ });
+      },
+      beam(point, searchlight = false) {
+        const m = glow.placement;
+        show.beams.push({ origin: m ? point.clone().applyMatrix4(m) : point.clone(), searchlight, group, side: b.side });
+      },
+    },
     body,
     glow,
     rng,
@@ -186,6 +223,8 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     originX: 0,
     originZ: 0,
     pitchScale: 1,
+    twinkle,
+    outlineChance: 0,
     mirror(light) {
       const p = new THREE.Vector3(light.x, light.y, light.z);
       if (glow.placement) p.applyMatrix4(glow.placement);
@@ -199,6 +238,8 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     b.side = spec.side;
     const shore = spec.side === "island" ? ISLAND_SHORE : KOWLOON_SHORE;
     placeAt(b, w.x, w.z, shore.headingAt(w.x) + (spec.side === "kowloon" ? Math.PI : 0));
+    group++;
+    level = 0;
     const record = spec.build(b, 0, 0);
     b.records.push({ ...record, x: b.originX, z: b.originZ, side: spec.side });
   }
@@ -209,7 +250,11 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
   b.records.push({ ...wheel, x: b.originX, z: b.originZ, side: "island" });
 
   buildIslandRows(b);
+  b.outlineChance = 0;
   buildMidLevels(b, islandGroundAt);
+  b.side = "island";
+  const peak = buildPeakTower(b, islandGroundAt);
+  b.records.push(peak.record);
   // Kowloon landmarks stay visible from this fraction of their height up.
   const sight: SightTarget[] = LANDMARKS.filter((l) => l.side === "kowloon").map((l) => {
     const r = b.records.find((rec) => Math.hypot(rec.x - toWorld(l.px[0], l.px[1]).x, rec.z - toWorld(l.px[0], l.px[1]).z) < 0.01)!;
@@ -219,11 +264,12 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
   buildKowloonGrid(b, sight);
   body.placement = null;
   glow.placement = null;
-  buildStreets(glow, islandGroundAt);
+  b.outlineChance = 0;
+  buildStreets(glow, islandGroundAt, twinkle);
 
   body.placement = null;
   glow.placement = null;
-  return { body, records: b.records, windowLights };
+  return { body, records: b.records, windowLights, tramTrack: peak.track, show };
 }
 
 /** Rows from this index back use coarser windows. */
@@ -234,6 +280,8 @@ function buildIslandRows(b: Builder): void {
   b.side = "island";
   ROWS.forEach((row, index) => {
     b.pitchScale = index >= ISLAND_COARSE_FROM ? 1.55 : 1.1;
+    // A few buildings on the two rows by the water wear Christmas outlines.
+    b.outlineChance = index <= 1 ? 0.1 : 0;
     // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
     let x = -row.reach;
     while (x < row.reach) {
@@ -411,6 +459,7 @@ function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
         h = Math.min(h, sightCap(targets, cx, cz, size) - 3.5);
         if (h < 4) continue;
         b.pitchScale = cz > 110 ? 1.8 : cz > 80 ? 1.5 : 1.2;
+        b.outlineChance = fromWater < 28 ? 0.12 : 0;
         const kind: BuildingKind = classify(h);
         placeAt(b, cx, cz, b.rng.range(-0.04, 0.04));
         addGeneric(b, w, d, kind, h, district);
@@ -423,8 +472,10 @@ function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
  * The streets between the blocks: a faint warm line down every street and a street lamp every few units, on land
  * only. Kowloon's grid, and on the Island the roads that run along the shore and up the hills.
  */
-function buildStreets(glow: VertexBatch, groundAt: (x: number, inland: number) => number): void {
+function buildStreets(glow: VertexBatch, groundAt: (x: number, inland: number) => number, twinkle?: TwinkleBatch): void {
   const lamp = (x: number, y: number, z: number): void => {
+    // Two lamps in five (chosen by place) throw a soft warm glow on the street round them.
+    if (twinkle && hash3(x, y, z) < 0.4) twinkle.pool(x, y + 0.04, z, 1.9, 0xffc27a, 0.22, 4);
     glow.quad(
       new THREE.Vector3(x - 0.3, y, z + 0.3),
       new THREE.Vector3(x + 0.3, y, z + 0.3),

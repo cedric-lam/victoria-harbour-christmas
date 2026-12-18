@@ -116,6 +116,65 @@ export class MusicBox {
     return this.playing ? this.stop() : this.start();
   }
 
+  private noise: AudioBuffer | null = null;
+  /** A little variety between firework sounds, without `Math.random`. */
+  private jitterSeed = 7;
+  private jitter(): number {
+    this.jitterSeed = (this.jitterSeed * 16807) % 2147483647;
+    return this.jitterSeed / 2147483647;
+  }
+
+  /**
+   * A soft firework sound, only while the music is playing: a muffled whoosh for a launch, a low thump with a
+   * short crackle for a burst. Quiet, under the same master volume, so the mute silences it at once.
+   */
+  firework(kind: "launch" | "burst"): void {
+    if (!this.playing || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    if (!this.noise) {
+      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let s = 12345;
+      for (let i = 0; i < data.length; i++) {
+        s = (s * 16807) % 2147483647;
+        data[i] = (s / 2147483647) * 2 - 1;
+      }
+      this.noise = buffer;
+    }
+    const now = ctx.currentTime + 0.02;
+    const burst = (at: number, length: number, level: number, type: BiquadFilterType, freq: number): void => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(level, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(1e-4, at + length);
+      src.connect(filter).connect(g).connect(this.master!);
+      src.start(at, this.jitter() * 0.5);
+      src.stop(at + length + 0.05);
+    };
+    if (kind === "launch") {
+      burst(now, 0.7, MUSIC.fireworkLevel * 0.25, "bandpass", 900);
+      return;
+    }
+    // The thump: a low sine falling in pitch, and filtered noise.
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(90, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(MUSIC.fireworkLevel, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(1e-4, now + 0.7);
+    osc.connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.75);
+    burst(now, 0.9, MUSIC.fireworkLevel * 0.6, "lowpass", 500);
+    for (let i = 0; i < 6; i++) burst(now + 0.25 + i * 0.09 + this.jitter() * 0.05, 0.06, MUSIC.fireworkLevel * 0.18, "highpass", 3000);
+  }
+
   /** Schedules every note that starts in the next half second. */
   private schedule(): void {
     const ctx = this.ctx!;

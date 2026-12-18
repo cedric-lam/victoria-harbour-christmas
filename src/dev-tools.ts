@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { FERRY, SIZES, WORLD } from "./render/config";
 import { hullFootprint, waterClearance } from "./render/ferry-route";
+import { checkBoats, closestApproach, StructureIndex, type CheckedBoat } from "./render/boat-check";
+import { ShiftedRoute } from "./render/boat-routes";
 import type { MusicBox } from "./audio/music-box";
 import type { Hud } from "./ui/hud";
 import type { TreeClick } from "./ui/tree-click";
@@ -177,7 +179,11 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         "Rosewood Hong Kong": "rosewood",
         "The Henderson": "henderson",
         "Cheung Kong Center II": "cheungKongCenterII",
+        "The Peak Tower": "peakTower",
       };
+      // Placed off its real spot on purpose: the scene's hills are compressed, so the tower keeps its real
+      // longitude but stands on the slope behind Central instead of at its real distance inland.
+      const notes: Record<string, string> = { "The Peak Tower": "real longitude; set nearer the shore because the hills are compressed" };
       const rows = renderer.harbour.metrics.buildings
         .filter((b) => b.kind === "landmark" || b.kind === "attraction")
         .map((b) => {
@@ -194,6 +200,7 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
             offsetM: real ? Math.round(Math.hypot(p.mx - real[0], p.my - real[1]) * 9.4) : 0,
             realIsEstimate: key ? APPROXIMATE_GEO.has(key) : false,
             height: +b.height.toFixed(1),
+            ...(notes[b.name] ? { note: notes[b.name] } : {}),
           };
         });
       console.table(rows);
@@ -418,6 +425,74 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
       };
     },
 
+    /** Every boat with its route, the Star Ferry first. */
+    boatList(): CheckedBoat[] {
+      const h = renderer.harbour;
+      return [
+        { name: "Star Ferry", route: h.ferryRoute, length: SIZES.ferryLength, beam: h.parts.ferry.beam },
+        ...h.parts.fleet.boats.map((b) => ({ name: b.name, route: b.route, length: b.length, beam: b.beam })),
+      ];
+    },
+
+    /**
+     * Sails every boat (the Star Ferry included) for one whole common period and checks that no hull touches land
+     * or anything built, and that no two boats come closer than `minGap`.
+     */
+    boatCheck(step = 0.1, margin = 0.6, minGap = 2) {
+      const parts = renderer.harbour.parts;
+      const box = new THREE.Box2(new THREE.Vector2(-420, -200), new THREE.Vector2(420, 400));
+      const index = new StructureIndex([parts.skyline, parts.farShore, parts.promenade, parts.clockTower, parts.hills], box);
+      return { trianglesChecked: index.triangleCount, ...checkBoats(this.boatList(), index, step, margin, minGap) };
+    },
+
+    /** For tuning the timetables: the smallest gap between boat `name` shifted by each offset and every other boat. */
+    boatOffsets(name: string, maxOffset: number, step = 1) {
+      const boats = this.boatList();
+      const target = boats.find((b) => b.name === name)!;
+      const others = boats.filter((b) => b.name !== name);
+      const rows: { offset: number; gap: number; worst: string }[] = [];
+      for (let o = 0; o < maxOffset; o += step) {
+        const shifted = { ...target, route: new ShiftedRoute(target.route, o) };
+        let gap = Infinity;
+        let worst = "";
+        for (const b of others) {
+          const c = closestApproach(shifted, b, 0.5);
+          if (c.gap < gap) {
+            gap = c.gap;
+            worst = b.name;
+          }
+        }
+        rows.push({ offset: o, gap: +gap.toFixed(2), worst });
+      }
+      return rows.sort((a, b) => b.gap - a.gap).slice(0, 8);
+    },
+
+    /** Counts of the things that make the scene live: boats, beams, outlines, shells, sparks, drones, bulbs. */
+    richness() {
+      const p = renderer.harbour.parts;
+      return {
+        boats: p.fleet.boats.length + 1,
+        symphonyBeams: p.symphony.beamCount,
+        symphonyOutlines: p.symphony.outlineCount,
+        fireworkShells: p.fireworks.shells.length,
+        fireworkParticles: p.fireworks.particleCount,
+        fireworkShowSeconds: +p.fireworks.duration.toFixed(1),
+        drones: p.drones.count,
+        twinkleVertices: p.twinkle.mesh.geometry.getAttribute("position").count,
+        movingVertices: p.dynamic.body.vertexCount + p.dynamic.glow.vertexCount + p.dynamic.water.vertexCount,
+      };
+    },
+
+    /** Where gondola `index` of the Observation Wheel is, in the world and on the screen, so the turning can be measured. */
+    wheelGondola(index = 0) {
+      const w = renderer.harbour.parts.wheel.gondolaPosition(index);
+      const cam = renderer.activeCamera;
+      cam.updateMatrixWorld();
+      const p = w.clone().project(cam);
+      const rect = renderer.canvas.getBoundingClientRect();
+      return { world: [+w.x.toFixed(2), +w.y.toFixed(2), +w.z.toFixed(2)], screen: [Math.round(rect.left + ((p.x + 1) / 2) * rect.width), Math.round(rect.top + ((1 - p.y) / 2) * rect.height)] };
+    },
+
     /** The tree's middle on the screen, in client pixels. */
     treePoint() {
       const cam = renderer.activeCamera;
@@ -443,6 +518,16 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         musicButton: live.hud.music.element.textContent,
         cursor: renderer.canvas.style.cursor,
         updateMs: +renderer.lastUpdateMs.toFixed(3),
+        symphonyOn: parts.symphony.isOn,
+        symphonyVisible: parts.symphony.mesh.visible,
+        symphonyButton: live.hud.symphony.element.textContent,
+        fireworksRunning: parts.fireworks.isRunning,
+        fireworksVisible: parts.fireworks.points.visible,
+        fireworksShowTime: +parts.fireworks.showTime.toFixed(1),
+        fireworksButton: live.hud.fireworks.element.textContent,
+        dronesFlying: parts.drones.isAnimating,
+        sleighInSky: parts.sleigh.poseAt(renderer.harbour.ambientClock) !== null,
+        boatClock: +renderer.harbour.boatTime.toFixed(1),
       };
     },
 

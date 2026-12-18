@@ -25,6 +25,17 @@
   - [x] 7.2 Hint text mentions pan; README controls table
   - [x] 7.3 Real input: right-drag pans, left-drag orbits, wheel zooms, two-finger touch drag pans, pan stops at the limits (harbour still on screen), tree click works and no drag misfires
   - _Requirements: R6_
+- [x] 8. A rich, live scene (review 2)
+  - [x] 8.1 `dynamic-layer.ts`: moving things drawn as three shared meshes (lit bodies, glow, light on the water)
+  - [x] 8.2 `boat-routes.ts`, `boats.ts`: cargo ship, North Point ferry, junk with red sails, two launches; `boat-check.ts` and `harbour.boatCheck()`
+  - [x] 8.3 `symphony.ts`: lasers, searchlights, colour-changing outlines; HUD button, off by default
+  - [x] 8.4 `fireworks.ts`: shells, bursts, sparks, finale, reflections; HUD button, off by default; sounds only with music on
+  - [x] 8.5 `peak-tower.ts`: the Peak Tower and the Peak Tram track, with a moving car
+  - [x] 8.6 `movers.ts`: the turning Wheel, the sleigh, the drones, the tram
+  - [x] 8.7 `twinkle.ts`, `decorations.ts`: twinkling windows, lamp glow pools, hill lights, promenade strings, Christmas outlines, the Central waterfront light display
+  - [x] 8.8 Reduced motion freezes the twinkling and grounds the sleigh
+  - [x] 8.9 Real input: buttons, tree click with drones, drags and wheel toggle nothing, audio silent until music, boat check, Wheel and sleigh movement
+  - _Requirements: R7, R8, R9, R10, R11, R12_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

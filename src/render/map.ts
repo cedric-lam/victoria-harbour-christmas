@@ -131,6 +131,9 @@ export const LANDMARK_PX = {
   cheungKongCenterII: [382, 441],
   centralPlaza: [492, 466],
   victoriaPeak: [235, 508],
+  // The Peak Tower at Victoria Gap, from its real coordinates. Only its x (longitude) is used: the scene's hills are
+  // pressed towards the shore, so it stands on the scene's Peak rather than this far inland.
+  peakTower: [239, 562],
   // The Star Ferry crosses from the pier at the tip to the Central piers. This is the middle of its route.
   ferryMid: [396, 346],
   // The two Star Ferry piers, on the water's edge: Tsim Sha Tsui, west of the clock tower, and Central Pier 7,
@@ -166,6 +169,7 @@ export const LANDMARK_GEO = {
   // read off the map, on Harcourt Road just north of The Henderson.
   cheungKongCenterII: [114.1617, 22.281],
   victoriaPeak: [114.1496, 22.2759],
+  peakTower: [114.14996, 22.27133],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /**

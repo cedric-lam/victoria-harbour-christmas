@@ -3,6 +3,26 @@ import { FERRY, SIZES } from "./config";
 import { LANDMARK_PX, toWorld } from "./map";
 import { ISLAND_SHORE, KOWLOON_SHORE, type Shoreline } from "./shore";
 
+/** Where a boat is at one moment of its timetable. */
+export interface BoatPose {
+  readonly x: number;
+  readonly z: number;
+  /** Turn of the hull about y: hull local +x points along this heading. */
+  readonly heading: number;
+  /** 0 when stopped, 1 at full speed. */
+  readonly speed: number;
+  /** +1 sailing towards local +x, -1 sailing backwards (double-ended ferries), 0 stopped. */
+  readonly direction: 1 | -1 | 0;
+  /** False while the boat is out of the scene (a ship that has sailed off the end of the harbour). */
+  readonly visible: boolean;
+}
+
+/** A timetable: where the boat is at any time. Every route repeats after `period` seconds. */
+export interface BoatRoute {
+  readonly period: number;
+  poseAt(time: number): BoatPose;
+}
+
 /** Where the ferry is at one moment of its timetable. */
 export interface FerryPose {
   readonly x: number;
@@ -20,33 +40,60 @@ export interface FerryPose {
  * The berth beside a pier: out from the quay along the shore's water normal, far enough that the near end of the
  * hull stops `FERRY.berthGap` short of the quay wall. The ferry berths end-on, like the real Star Ferry.
  */
-function berth(shore: Shoreline, px: readonly [number, number]): { p: THREE.Vector2; n: THREE.Vector2 } {
+function berth(shore: Shoreline, px: readonly [number, number], length: number, gap: number): { p: THREE.Vector2; n: THREE.Vector2 } {
   const w = toWorld(px[0], px[1]);
   const edge = new THREE.Vector2(w.x, shore.zAt(w.x));
   const n = shore.waterNormal(w.x);
   const normal = new THREE.Vector2(n.x, n.z).normalize();
-  return { p: edge.addScaledVector(normal, SIZES.ferryLength / 2 + FERRY.berthGap), n: normal };
+  return { p: edge.addScaledVector(normal, length / 2 + gap), n: normal };
 }
+
+/** A double-ended ferry's timetable: which piers, how long it crosses and waits, and how much the route bows. */
+export interface ShuttleOptions {
+  readonly from: { readonly shore: Shoreline; readonly px: readonly [number, number] };
+  readonly to: { readonly shore: Shoreline; readonly px: readonly [number, number] };
+  readonly length: number;
+  readonly berthGap: number;
+  readonly crossingSeconds: number;
+  readonly pauseSeconds: number;
+  readonly rampShare: number;
+  readonly arc: number;
+  /** Which side of the straight line the route bows to: +1 or -1. */
+  readonly bowSide?: 1 | -1;
+}
+
+/** The Star Ferry: Tsim Sha Tsui to Central, the timetable in `FERRY`. */
+const STAR_FERRY: ShuttleOptions = {
+  from: { shore: KOWLOON_SHORE, px: LANDMARK_PX.ferryPierTst },
+  to: { shore: ISLAND_SHORE, px: LANDMARK_PX.ferryPierCentral },
+  length: SIZES.ferryLength,
+  berthGap: FERRY.berthGap,
+  crossingSeconds: FERRY.crossingSeconds,
+  pauseSeconds: FERRY.pauseSeconds,
+  rampShare: FERRY.rampShare,
+  arc: FERRY.arc,
+};
 
 /**
  * The Star Ferry's route: a cubic curve from the Tsim Sha Tsui berth to the Central berth. It leaves each pier
  * square to the quay and bows gently out of the straight line in the middle, so it reads as a crossing, not a
  * ruler line. Positions along it are by distance, so the speed is even where the timetable says it is.
  */
-export class FerryRoute {
+export class FerryRoute implements BoatRoute {
   readonly curve: THREE.CubicBezierCurve;
   readonly length: number;
   /** Seconds for a full round trip: two crossings and two stops. */
   readonly period: number;
   private readonly table: number[] = [];
 
-  constructor() {
-    const tst = berth(KOWLOON_SHORE, LANDMARK_PX.ferryPierTst);
-    const central = berth(ISLAND_SHORE, LANDMARK_PX.ferryPierCentral);
+  constructor(private readonly options: ShuttleOptions = STAR_FERRY) {
+    const o = options;
+    const tst = berth(o.from.shore, o.from.px, o.length, o.berthGap);
+    const central = berth(o.to.shore, o.to.px, o.length, o.berthGap);
     const chord = central.p.clone().sub(tst.p);
     const span = chord.length();
-    // The bow of the arc: to the east of the straight line (left of the view), so it swings out past the tip.
-    const side = new THREE.Vector2(chord.y, -chord.x).normalize().multiplyScalar(FERRY.arc * span * 1.6);
+    // The bow of the arc: for the Star Ferry, to the east of the straight line (left of the view), so it swings out past the tip.
+    const side = new THREE.Vector2(chord.y, -chord.x).normalize().multiplyScalar(o.arc * span * 1.6 * (o.bowSide ?? 1));
     const reach = span * 0.3;
     this.curve = new THREE.CubicBezierCurve(
       tst.p,
@@ -66,7 +113,7 @@ export class FerryRoute {
       prev = p;
     }
     this.length = total;
-    this.period = 2 * (FERRY.crossingSeconds + FERRY.pauseSeconds);
+    this.period = 2 * (o.crossingSeconds + o.pauseSeconds);
   }
 
   /** The curve parameter at a share of the route's length. */
@@ -91,9 +138,10 @@ export class FerryRoute {
   }
 
   /** The ferry at `time` seconds into the timetable. */
-  poseAt(time: number): FerryPose {
-    const T = FERRY.crossingSeconds;
-    const P = FERRY.pauseSeconds;
+  poseAt(time: number): FerryPose & BoatPose {
+    const T = this.options.crossingSeconds;
+    const P = this.options.pauseSeconds;
+    const ramp = this.options.rampShare;
     const t = ((time % this.period) + this.period) % this.period;
     let share: number;
     let speed = 0;
@@ -103,7 +151,7 @@ export class FerryRoute {
       share = 0;
       phase = "berthed at Tsim Sha Tsui";
     } else if (t < P + T) {
-      const e = ease((t - P) / T, FERRY.rampShare);
+      const e = ease((t - P) / T, ramp);
       share = e.progress;
       speed = e.speed;
       direction = 1;
@@ -112,7 +160,7 @@ export class FerryRoute {
       share = 1;
       phase = "berthed at Central";
     } else {
-      const e = ease((t - 2 * P - T) / T, FERRY.rampShare);
+      const e = ease((t - 2 * P - T) / T, ramp);
       share = 1 - e.progress;
       speed = e.speed;
       direction = -1;
@@ -120,7 +168,7 @@ export class FerryRoute {
     }
     const u = this.paramAt(share);
     const p = this.curve.getPoint(u);
-    return { x: p.x, z: p.y, heading: this.headingAt(u), speed, direction, phase };
+    return { x: p.x, z: p.y, heading: this.headingAt(u), speed, direction, phase, visible: true };
   }
 }
 

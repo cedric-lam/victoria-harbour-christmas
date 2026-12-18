@@ -3,7 +3,8 @@ import { COLORS, SIZES } from "./config";
 import { addFaceGlow, addFacadeWindows, boxFaces, loftFaces, randomStyle, type Face, type WindowStyle } from "./facade";
 import { chamferedSquare, gableGeometry, loftGeometry, prim, ring } from "./geometry";
 import type { Builder, BuildingKind } from "./building-kit";
-import { litEdge } from "./outline";
+import { edgeCorners, litEdge } from "./outline";
+import { hash3, TwinkleMode } from "./twinkle";
 import type { Rng } from "./rng";
 
 /**
@@ -370,5 +371,38 @@ export function addGeneric(b: Builder, w: number, d: number, kind: BuildingKind,
       top = crown(b, 0, 0, w, d, slab(b, w, d, h), pickCrown(rng, h, false));
   }
   b.records.push({ kind: classify(h), side: b.side, name: `${style} ${kind}`, x: b.originX, z: b.originZ, halfWidth: w / 2, height: top });
+  christmasOutline(b, w, d, h);
   return style;
+}
+
+const OUTLINE_COLORS = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0] as const;
+
+/**
+ * A Christmas outline on a few buildings by the water: the four upright edges and the roofline in one colour of
+ * red, gold, green or white, with a slow wave of light running round it. Which buildings get one is decided from
+ * where they stand, not from the scene's random numbers, so the city itself is unchanged.
+ */
+function christmasOutline(b: Builder, w: number, d: number, h: number): void {
+  if (!b.twinkle || b.outlineChance <= 0 || h < 9) return;
+  const k = hash3(b.originX * 1.31, h, b.originZ * 0.77);
+  if (k >= b.outlineChance) return;
+  const color = OUTLINE_COLORS[Math.floor((k / b.outlineChance) * 4) % 4]!;
+  const t = b.twinkle;
+  const hw = w / 2 + 0.08;
+  const hd = d / 2 + 0.08;
+  const corners = [v(-hw, 0, hd), v(hw, 0, hd), v(hw, 0, -hd), v(-hw, 0, -hd)];
+  const top = h - 0.05;
+  let n = 0;
+  const strip = (a: THREE.Vector3, c: THREE.Vector3): void => {
+    // Turn the ends into world space first, so the strip faces the camera wherever the building stands.
+    const m = b.glow.placement;
+    const wa = m ? a.clone().applyMatrix4(m) : a;
+    const wc = m ? c.clone().applyMatrix4(m) : c;
+    const [p0, p1, p2, p3] = edgeCorners(wa, wc, 0.26);
+    t.placement = null;
+    t.quad(p0, p1, p2, p3, color, [0.95, 0.95, 0.95, 0.95], TwinkleMode.chase, k * 30, 1.1, n++ * 3);
+  };
+  for (const c of corners.slice(0, 2)) strip(c.clone().setY(0.6), c.clone().setY(top));
+  for (let i = 0; i < 4; i++) strip(corners[i]!.clone().setY(top), corners[(i + 1) % 4]!.clone().setY(top));
+  t.placement = null;
 }

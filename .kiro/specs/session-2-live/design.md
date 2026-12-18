@@ -2,7 +2,7 @@
 
 ## Frame loop
 
-`main.ts` calls `HarbourRenderer.frame(now)` on every animation frame. The renderer works out `dt` (capped at 0.1 s, so a hidden tab never makes anything jump), updates the orbit controls, then calls `HarbourScene.update(dt, camera, pixelRatio, zoom)`, which moves the snow, the ferry and the tree show and says whether anything moved. It draws when the camera moved, the window changed, or something moved. With the snow off and the ferry paused (`renderer.animate = false`, dev tools only) it goes back to drawing on demand.
+`main.ts` calls `HarbourRenderer.frame(now)` on every animation frame. The renderer works out `dt` (capped at 0.1 s, so a hidden tab never makes anything jump), updates the orbit controls, then calls `HarbourScene.update(dt, camera, pixelRatio, zoom)`, which moves the snow, the ferry and the tree show and says whether anything moved. Since review 2 something always moves (the Wheel turns, the tram runs, lights twinkle), so it draws every frame. `renderer.animate = false` (dev tools only) holds the boats still for checks and screenshots.
 
 ## Snow (`snow.ts`)
 
@@ -44,14 +44,67 @@
 - `setView` (dev tools) drops any damping still easing out, so a scripted view lands exactly.
 - Measured (`harbour.harbourInView()`, water share of a 24 by 16 grid of screen rays): at every pan limit tried, from zoom 0.7 to 4, azimuth -7 and 55, and elevation 24 and 46, at least 9.6% of the screen is still harbour.
 
+## Review 2: a rich, live scene
+
+### Moving things (`dynamic-layer.ts`, `movers.ts`)
+
+Every small moving thing except the Star Ferry (which kept its own meshes) is drawn into three shared meshes: lit bodies, self-lit glow, and additive light on the water. Each thing is a part with a matrix. Each frame the layer moves the vertices of the parts that changed into the shared buffer (9,042 vertices in all). That is one draw call per material for every boat, the Wheel, the sleigh, the drones and the tram together.
+
+- The Wheel's rims, spokes and 20 gondolas moved from the static landmark into `Wheel`. One turn takes 150 s. The gondolas hang level.
+- The sleigh: every 95 s, from 20 s in, Santa's sleigh and reindeer cross from x -240 to 240 at height 96, behind the Island skyline (z -92), in 24 s.
+- The drones: 32 lights fly up from the water over 7 s and form a Christmas tree 28 high, with a star, facing the default camera, over the open water east of the Tsim Sha Tsui tip (`DRONES.centre` -80, -12; base 10). Higher up they sat in front of the lit Island skyline and could not be seen. They fly while the tree light show is on.
+- The Peak Tram: a lit car rides the track in 40 s and pauses 12 s at each end.
+
+### Boats (`boat-routes.ts`, `boats.ts`, `boat-check.ts`)
+
+Every route repeats within `BOATS.commonPeriod`, 228 s (three Star Ferry round trips), so the check covers every meeting.
+
+| Boat | Route | Timing |
+| --- | --- | --- |
+| Star Ferry | Unchanged | 76 s round trip |
+| Cargo ship (34 long) | Through the harbour from Lei Yue Mun westwards, in the fairway; hidden past x ±385 | 190 s across, offset 142 s |
+| North Point ferry (18 long) | North Point to Hung Hom on the same eased timetable as the Star Ferry | 42 s crossing, 15 s at each pier |
+| Junk with red sails | A slow loop off Wan Chai | 114 s a loop |
+| Launch | A loop off Tsim Sha Tsui East | 76 s |
+| Launch | A loop off ICC, the other way round | 57 s |
+
+`harbour.boatCheck()` steps every boat through 228 s and tests its waterline against both shores, its outline against every built triangle above the water, and its distance to every other boat. The cargo offset was chosen with `harbour.boatOffsets()`. Each boat has lit windows or lamps, glints on the water and a wake that grows with speed.
+
+### Symphony of Lights (`symphony.ts`)
+
+One shader mesh, hidden when off. Three lasers from each of seven roofs (Two IFC, Bank of China, Central Plaza, ICC, the Harbour City gateway and octagon towers, Rosewood) sweep slowly in elevation and direction. Searchlights, warm white at 0.55, cross the harbour from Two IFC, Central Plaza, ICC and Rosewood. Every landmark outline and crown is redrawn as a ring whose colour moves through the palette in slow patterns. Palette: warm white, gold, green, red, cool white-blue, amber. The show fades in and out over 1.6 s.
+
+### Fireworks (`fireworks.ts`)
+
+One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 s: a 20 s main show and an 8-shell finale. Shells rise for 2.0 to 2.6 s from barges in the middle of the harbour (x -60 to 40) and burst at 92 to 118 into 130 sparks with two short trailing tails, which fall and fade. The reflection on the water is each burst squashed to 0.2 of its height with a streak below. A true mirror image would land on the far shore in this view. With the music on, `MusicBox.firework()` plays a soft thump for each launch and a crackle for each burst, at 0.35 of the music's level. With the music off, nothing is created.
+
+### The Peak Tower and the tram (`peak-tower.ts`)
+
+- The Peak Tower (114.14996, 22.27133) keeps its real longitude. It stands 65 units inland on the slope behind Central, nearer the shore than it really is, because the scene's hills are compressed. `harbour.landmarks()` shows 75 px (about 700 m) offset with a note.
+- Drawn at 1.4 times the other landmarks' scale so its shape reads: a podium, four piers, and the wok-shaped bowl with its rim rising at both ends, a warm floodlight and a gold rim line.
+- The track runs from Garden Road up the slope, with small lights along it.
+
+### Lights and decorations (`twinkle.ts`, `decorations.ts`)
+
+- One shader mesh draws every light that changes on its own: steady, window (switches on and off now and then), twinkle and chase modes. 4.5% of windows twinkle, chosen by a hash of their position, so the seeded city layout is unchanged.
+- About 35% of hill lights shimmer. 40% of street lamps have a soft glow pool.
+- Strings of red, gold, green and white lights swag between the lamp heads along the Kowloon promenade and run along the Island waterfront.
+- Christmas outlines on front-row buildings: 10% of the first two Island rows, 12% of Kowloon blocks within 28 units of the water.
+- The Central waterfront display, 11.5 east of the Wheel: a cone of light strings with a gold star and gift boxes.
+- Reduced motion: the twinkle clock stops and the sleigh is grounded.
+
 ## HUD
 
-The bottom-right corner has two dim buttons (`#toggle-snow`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
+The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
 
 ## Draw calls
 
 | State | Calls | Triangles |
 | --- | --- | --- |
-| Default view, ferry sailing | 16 | 106,290 |
-| Ferry berthed (wake hidden) | 15 | 106,240 |
-| Tree show on | 18 | 106,292 |
+| Default view (review 2) | 20 | 115,904 |
+| Symphony on | 21 | 117,120 |
+| Fireworks running | 21 | 115,904 |
+| Tree show and drones | 22 | 115,906 |
+| Before review 2: default, ferry sailing | 16 | 106,290 |
+
+Fireworks are points, so they add no triangles. Moving things cost about 0.26 ms a frame on the CPU on average (0.7 ms at most) in the headless browser.

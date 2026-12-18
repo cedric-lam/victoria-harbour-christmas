@@ -14,7 +14,7 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 | Near shore | The Tsim Sha Tsui peninsula: a promenade wrapped round its tip with the cream clock tower (clock face, pyramid top), lamp posts, red, gold and green railing lights and exactly ONE Christmas tree, facing the Island, in a big lit plaza. Dense Kowloon buildings behind and on both flanks. |
 | Tree proportion | The tree is about a mid-rise or less, clearly smaller than the skyline towers. It must not dominate the frame. Checked by `harbour.proportions()` and `harbour.framing()`. |
 | Ferry | Star Ferry, green and white, simple low-poly hull and two decks. It sails back and forth between the Tsim Sha Tsui and Central piers on a gentle arc, pausing at each, with a wake. It never touches land (`harbour.ferryCheck()`). |
-| Live features | Gentle falling snow (on by default, off for reduced motion), the tree light show on click, music-box music (off until the user turns it on). |
+| Live features | Gentle falling snow (on by default, off for reduced motion), the tree light show on click (with drones forming a tree), music-box music (off until the user turns it on). Review 2: more boats (cargo ship, North Point ferry, a junk with red sails, launches), the Symphony of Lights and fireworks (each off until clicked), the Peak Tower and Peak Tram, the Wheel turning, Christmas lights and outlines on both shores, twinkling windows, lamp glow, and Santa's sleigh now and then. Defaults stay calm. |
 | Water | Dark, with subtle light streaks under the skyline and spill from the tree and lamps. |
 | Camera | Orthographic, isometric-leaning three-quarter view (like tower-defence). Left-drag orbits, right-drag or two-finger drag pans (clamped so the harbour stays on screen), wheel or pinch zooms, never under the water. |
 | UI | Dim and minimal. No bright or white interface elements. The user finds bright screens painful. |
@@ -26,11 +26,11 @@ A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It i
 | Session | Scope | Status |
 | --- | --- | --- |
 | 1 | Static scene: composition and proportions | Merged (PR #1) |
-| 2 | Falling snow (toggle), ferry crossing back and forth, click the tree for a light show, music (default off) | In review |
+| 2 | Falling snow (toggle), ferry crossing back and forth, click the tree for a light show, music (default off); review 1 panning; review 2 a rich, live scene | In review (PR #2) |
 
 ## Out of scope until the user asks
 
-Anything not in the roadmap. Session 2 is exactly the four live features: no other animation, sound or interaction. Do not add stubs for anything else.
+Anything not in the roadmap. Session 2 is the four live features plus what reviews 1 and 2 asked for (see the spec): no other animation, sound or interaction. Do not add stubs for anything else.
 
 ## Working agreement
 

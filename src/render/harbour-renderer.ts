@@ -16,9 +16,9 @@ export interface RenderStats {
 
 /**
  * Owns the WebGL renderer, the scene, the camera rig and the sky behind the canvas.
- * Each frame it moves whatever moves (the snow, the ferry, the tree show) and draws. When nothing moves (the
- * ferry is paused with `animate = false` and the snow is off) it draws only when the camera moved, the window
- * was resized, or `invalidate()` was called.
+ * Each frame it moves whatever moves (the snow, the boats, the Wheel, the tram, the lights and shows) and draws.
+ * Something always moves (the Wheel turns, the tram runs), so it draws every frame. `animate = false` (dev tools)
+ * stops the boats so checks and screenshots can hold them still.
  */
 export class HarbourRenderer {
   readonly harbour = new HarbourScene();

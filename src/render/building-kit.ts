@@ -1,6 +1,16 @@
 import type { WindowLight } from "./facade";
 import type { Shape, VertexBatch } from "./geometry";
 import type { Rng } from "./rng";
+import type { TwinkleBatch } from "./twinkle";
+import type * as THREE from "three";
+
+/** Where the Symphony of Lights hangs its effects: every lit outline of a landmark, and its rooftop beams. */
+export interface ShowAnchors {
+  /** A closed loop of points on a landmark (its own coordinates; placed with it), drawn as a lit outline. */
+  ring(points: readonly THREE.Vector3[], width: number): void;
+  /** A rooftop from which beams sweep. `searchlight` beams are wide and white and sweep low across the harbour. */
+  beam(point: THREE.Vector3, searchlight?: boolean): void;
+}
 
 /** "attraction" is something tall that is not a building, like the Observation Wheel. */
 export type BuildingKind = "low" | "mid" | "high" | "tower" | "landmark" | "attraction";
@@ -35,6 +45,12 @@ export interface Builder {
   /** Where the building being drawn stands in the world. Records use these, since the drawing itself is at the origin. */
   originX: number;
   originZ: number;
+  /** Lights that change by themselves. Christmas outlines on waterfront buildings go here. */
+  readonly twinkle?: TwinkleBatch;
+  /** The Symphony of Lights collects its outlines and beam origins here while the landmarks are built. */
+  readonly show?: ShowAnchors;
+  /** Share of the buildings being drawn now that get a Christmas outline (front rows by the water only). */
+  outlineChance: number;
   /** Scales the spacing of windows. Rows further back use fewer, larger windows, which saves triangles where fog hides detail. */
   pitchScale: number;
 }

@@ -14,6 +14,14 @@ import { Rng } from "./rng";
 import { buildFarShore, buildSkyline, type Skyline } from "./skyline";
 import { buildChristmasTree, measureTreeHeight, type ChristmasTree } from "./tree";
 import { buildWaterGeometry, buildWaterLight } from "./water";
+import { routeTwinklingWindows } from "./facade";
+import { buildTwinkle, TwinkleBatch, type Twinkle } from "./twinkle";
+import { DynamicLayer, type DynamicLayers } from "./dynamic-layer";
+import { Fleet } from "./boats";
+import { Drones, Sleigh, Tram, Wheel } from "./movers";
+import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
+import { Symphony } from "./symphony";
+import { Fireworks, type FireworkEvent } from "./fireworks";
 
 /**
  * Everything in the scene, built once and kept as named parts. Session 2 reaches in through
@@ -35,6 +43,17 @@ export interface HarbourParts {
   /** Falling snow, one draw call. Hide it to turn the snow off. */
   readonly snow: Snow;
   readonly treeShow: TreeShow;
+  /** Lights that change by themselves: windows, strings, hill lights, street-lamp glows. One draw call. */
+  readonly twinkle: Twinkle;
+  /** Everything small that moves (boats, the Wheel, the sleigh, drones, the tram), in three shared meshes. */
+  readonly dynamic: DynamicLayers;
+  readonly fleet: Fleet;
+  readonly wheel: Wheel;
+  readonly sleigh: Sleigh;
+  readonly drones: Drones;
+  readonly tram: Tram;
+  readonly symphony: Symphony;
+  readonly fireworks: Fireworks;
 }
 
 export class HarbourScene {
@@ -47,6 +66,11 @@ export class HarbourScene {
   private ferryTime: number;
   private lastPose: FerryPose;
   private readonly disposables: { dispose(): void }[] = [];
+  /** Twinkling windows and strings, and the sleigh, keep still while this is off (reduced motion). */
+  private ambientMotion = true;
+  private ambientTime = 0;
+  /** Firework launches and bursts since the last `takeFireworkEvents`, for the sound. */
+  private fireworkEvents: FireworkEvent[] = [];
 
   constructor() {
     const scene = this.scene;
@@ -92,16 +116,38 @@ export class HarbourScene {
     // --- Build the parts. ---
     const rng = new Rng(1224);
     const glow = new VertexBatch();
+    const twinkleBatch = new TwinkleBatch();
 
     const farShore = buildFarShore(glow, rng);
-    const hills = buildHills(glow);
-    const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt);
+    const hills = buildHills(glow, twinkleBatch);
+    // While the city is built, a few windows go to the twinkle layer instead of the still glow.
+    routeTwinklingWindows(twinkleBatch);
+    const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt, twinkleBatch);
+    routeTwinklingWindows(null);
     const promenade: Promenade = buildPromenade(glow);
+    // Christmas strings along both waterfronts, and the light display beside the Wheel.
+    kowloonStrings(twinkleBatch, promenade.lamps);
+    islandStrings(twinkleBatch);
+    centralDisplay(skyline.body, glow, twinkleBatch);
 
     const tree = buildChristmasTree(treeMaterial, treeLightMaterial, starMaterial);
     const ferry = buildFerry(lit, glowMaterial, additive);
     const snow = buildSnow();
     const treeShow = new TreeShow(tree);
+
+    const dynamic: DynamicLayers = {
+      body: new DynamicLayer("moving-bodies", lit, true),
+      glow: new DynamicLayer("moving-lights", glowMaterial, false),
+      water: new DynamicLayer("moving-water-light", additive, false),
+    };
+    dynamic.water.mesh.renderOrder = 2;
+    const fleet = new Fleet(dynamic);
+    const wheel = new Wheel(dynamic);
+    const sleigh = new Sleigh(dynamic);
+    const drones = new Drones(dynamic);
+    const tram = new Tram(dynamic, skyline.tramTrack);
+    const symphony = new Symphony(skyline.show);
+    const fireworks = new Fireworks();
 
     const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];
     const waterLight = buildWaterLight({
@@ -132,6 +178,12 @@ export class HarbourScene {
     const promenadeMesh = make(promenade.body.build(), lit, "promenade");
     const clockMesh = make(promenade.clockTower.build(), floodlit, "clock-tower");
     const glowMesh = make(glow.build(), glowMaterial, "glow");
+    const twinkle = buildTwinkle(twinkleBatch);
+    this.disposables.push(twinkle.mesh.geometry, twinkle.material);
+    for (const layer of [dynamic.body, dynamic.glow, dynamic.water]) {
+      layer.finish();
+      this.disposables.push(layer.mesh.geometry);
+    }
 
     scene.add(
       waterMesh,
@@ -145,6 +197,12 @@ export class HarbourScene {
       tree.group,
       ferry.root,
       snow.points,
+      twinkle.mesh,
+      dynamic.body.mesh,
+      dynamic.glow.mesh,
+      dynamic.water.mesh,
+      symphony.mesh,
+      fireworks.points,
     );
     this.disposables.push(
       tree.body.geometry,
@@ -155,6 +213,8 @@ export class HarbourScene {
       snow.points.geometry,
       snow.points.material as THREE.Material,
       treeShow,
+      symphony,
+      fireworks,
     );
 
     scene.updateMatrixWorld(true);
@@ -172,12 +232,24 @@ export class HarbourScene {
       ferry,
       snow,
       treeShow,
+      twinkle,
+      dynamic,
+      fleet,
+      wheel,
+      sleigh,
+      drones,
+      tram,
+      symphony,
+      fireworks,
     };
 
     // The ferry starts part-way through its timetable, so the first view shows it out on the water.
     this.ferryTime = FERRY.startShare * this.ferryRoute.period;
     this.lastPose = this.ferryRoute.poseAt(this.ferryTime);
     ferry.setPose(this.lastPose.x, this.lastPose.z, this.lastPose.heading, this.lastPose.speed, this.lastPose.direction, 0);
+    // The other boats run on the same clock as the Star Ferry: their timetables were checked against it.
+    fleet.update(this.ferryTime);
+    this.updateLayers();
 
     this.metrics = {
       treeHeight: measureTreeHeight(tree),
@@ -201,29 +273,72 @@ export class HarbourScene {
     this.lastPose = this.ferryRoute.poseAt(seconds);
     const p = this.lastPose;
     this.parts.ferry.setPose(p.x, p.z, p.heading, p.speed, p.direction, this.time);
+    this.parts.fleet.update(seconds);
+    this.updateLayers();
   }
 
   /**
-   * Moves everything that moves by `dt` seconds: the snow, the ferry and the tree show. Returns true when the
-   * frame must be drawn: the ferry always is on its timetable, and so is the snow when it is on.
+   * For people who ask for reduced motion: the windows and strings stop changing and the sleigh stays away. The
+   * boats, the Wheel and anything the user turns on still move.
    */
-  update(dt: number, camera: THREE.Camera, pixelRatio: number, zoom: number, animateFerry = true): boolean {
+  setAmbientMotion(on: boolean): void {
+    this.ambientMotion = on;
+    this.parts.sleigh.setEnabled(on);
+  }
+
+  /** The firework launches and bursts that happened since the last call. */
+  takeFireworkEvents(): FireworkEvent[] {
+    const out = this.fireworkEvents;
+    this.fireworkEvents = [];
+    return out;
+  }
+
+  /** Seconds on the clock the twinkling lights and the sleigh run on. */
+  get ambientClock(): number {
+    return this.ambientTime;
+  }
+
+  /** Seconds on the boats' shared clock. */
+  get boatTime(): number {
+    return this.ferryTime;
+  }
+
+  private updateLayers(): void {
+    const d = this.parts.dynamic;
+    d.body.update();
+    d.glow.update();
+    d.water.update();
+  }
+
+  /**
+   * Moves everything that moves by `dt` seconds: the snow, the boats, the Wheel, the tram, the sleigh, the
+   * twinkling lights, and the light shows and fireworks when they are on. Returns true when the frame must be
+   * drawn, which is always: the Wheel always turns and the tram always runs.
+   */
+  update(dt: number, camera: THREE.Camera, pixelRatio: number, zoom: number, animateBoats = true): boolean {
     this.time += dt;
-    const { snow, treeShow, ferry } = this.parts;
-    if (snow.points.visible) snow.update(this.time, pixelRatio, zoom);
-    let moving = snow.points.visible;
-    if (animateFerry) {
+    const p = this.parts;
+    if (p.snow.points.visible) p.snow.update(this.time, pixelRatio, zoom);
+    if (animateBoats) {
       this.ferryTime += dt;
       this.lastPose = this.ferryRoute.poseAt(this.ferryTime);
-      const p = this.lastPose;
-      ferry.setPose(p.x, p.z, p.heading, p.speed, p.direction, this.time);
-      moving = true;
+      const f = this.lastPose;
+      p.ferry.setPose(f.x, f.z, f.heading, f.speed, f.direction, this.time);
+      p.fleet.update(this.ferryTime);
     }
-    if (treeShow.isAnimating) {
-      treeShow.update(dt, camera, pixelRatio, zoom);
-      moving = true;
-    }
-    return moving;
+    if (this.ambientMotion) this.ambientTime += dt;
+    p.twinkle.update(this.ambientTime);
+    p.wheel.update(this.time);
+    p.sleigh.update(this.time);
+    p.tram.update(this.time);
+    if (p.fireworks.isAnimating) this.fireworkEvents.push(...p.fireworks.update(dt, camera, pixelRatio, zoom));
+    if (p.symphony.isAnimating) p.symphony.update(dt);
+    // The drones fly while the tree's light show is on.
+    p.drones.set(p.treeShow.isOn);
+    if (p.drones.isAnimating) p.drones.update(dt, this.time);
+    this.updateLayers();
+    if (p.treeShow.isAnimating) p.treeShow.update(dt, camera, pixelRatio, zoom);
+    return true;
   }
 
   dispose(): void {

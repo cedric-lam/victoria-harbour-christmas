@@ -3,6 +3,7 @@ import type { RenderStats } from "../render/harbour-renderer";
 /** A dim on/off button in the HUD. */
 export interface Toggle {
   readonly element: HTMLButtonElement;
+  readonly isOn: boolean;
   set(on: boolean): void;
 }
 
@@ -11,17 +12,22 @@ export interface HudOptions {
   readonly mapView: boolean;
   readonly snowOn: boolean;
   readonly onSnow: (on: boolean) => void;
+  readonly onSymphony: (on: boolean) => void;
+  readonly onFireworks: (on: boolean) => void;
   readonly onMusic: (on: boolean) => void;
 }
 
 /**
- * A dim caption in the bottom-left corner, two dim on/off buttons (snow and music) in the bottom-right, and an
+ * A dim caption in the bottom-left corner, dim on/off buttons (snow, the Symphony of Lights, fireworks and music)
+ * in the bottom-right, and an
  * optional dim stats line (add `?stats` to the address). Plain DOM, no framework. The colours are set in
  * index.html and are deliberately dark.
  */
 export class Hud {
   private readonly stats: HTMLElement | null;
   readonly snow: Toggle;
+  readonly symphony: Toggle;
+  readonly fireworks: Toggle;
   readonly music: Toggle;
 
   constructor(parent: HTMLElement, options: HudOptions) {
@@ -36,6 +42,8 @@ export class Hud {
     controls.id = "controls";
     parent.appendChild(controls);
     this.snow = toggle(controls, "snow", "Snow", options.snowOn, options.onSnow);
+    this.symphony = toggle(controls, "symphony", "Symphony", false, options.onSymphony);
+    this.fireworks = toggle(controls, "fireworks", "Fireworks", false, options.onFireworks);
     this.music = toggle(controls, "music", "Music", false, options.onMusic);
 
     if (options.showStats) {
@@ -72,6 +80,9 @@ function toggle(parent: HTMLElement, id: string, label: string, initial: boolean
   parent.appendChild(button);
   return {
     element: button,
+    get isOn() {
+      return on;
+    },
     set(value) {
       on = value;
       render();

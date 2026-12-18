@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Builder, BuildingRecord } from "./building-kit";
-import { COLORS, SIZES } from "./config";
+import { COLORS, SIZES, WHEEL } from "./config";
 import { addFaceGlow, addFacadeWindows, loftFaces, randomStyle, type Face } from "./facade";
 import { chamferedSquare, loftGeometry, polygonOutline, prim, ring, stripGeometry } from "./geometry";
 import { litEdge } from "./outline";
@@ -81,6 +81,8 @@ function xBraces(b: Builder, face: Face, sectionHeight: number, width: number, c
 /** A closed loop of lit lines through a ring of points, turned towards the camera. */
 function loop(b: Builder, points: readonly THREE.Vector3[], width: number, color: number, brightness = 1): void {
   for (let i = 0; i < points.length; i++) litEdge(b.glow, points[i]!, points[(i + 1) % points.length]!, width, color, brightness);
+  // Every lit outline of a landmark also changes colour during the Symphony of Lights.
+  b.show?.ring(points, width);
 }
 
 /** Lit curtain wall and window grid over every face between two rings. */
@@ -179,6 +181,8 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
     litEdge(b.glow, v(x + base.x, 72, z + base.y), v(x + tip.x, tipY, z + tip.y), 0.3, GOLD, 1);
   });
   mirrorColumn(b, x, z + 5.6, [20, 34, 48, 62], WHITE);
+  b.show?.beam(v(x, top - 4, z));
+  b.show?.beam(v(x, 74, z), true);
   b.mirror({ x, y: 74, z: z + 3.5, width: 1.6, color: GOLD, strength: 1.1, always: true });
 
   return { kind: "landmark", name: "Two IFC", x, z, halfWidth: 8.5, height: top };
@@ -285,6 +289,7 @@ export function bankOfChina(b: Builder, x: number, z: number): BuildingRecord {
     b.glow.gem(x + sx, mastBase + 7, z - 1.8, 0.3, 0xe0463c);
   }
   mirrorColumn(b, x, z + w, [8, 16], WHITE, 1.2);
+  b.show?.beam(v(x, 44, z - 1.8));
   return { kind: "landmark", name: "Bank of China Tower", x, z, halfWidth: w + 1.5, height: mastBase + 7 };
 }
 
@@ -329,6 +334,8 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
   litEdge(b.glow, v(x, 47, z), v(x, total, z), 0.16, WARM_WHITE, 0.9);
   b.glow.gem(x, total, z, 0.35, 0xe0463c);
   mirrorColumn(b, x, z + 3.7, [10, 22, 34], GOLD);
+  b.show?.beam(v(x, 46, z));
+  b.show?.beam(v(x, 42, z), true);
   return { kind: "landmark", name: "Central Plaza", x, z, halfWidth: 7, height: total };
 }
 
@@ -339,10 +346,7 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
  * low pavilion at its foot. It stands on the Central waterfront facing the harbour.
  */
 export function observationWheel(b: Builder): BuildingRecord {
-  const radius = 8;
-  const hubY = radius + 2.4;
-  const segments = 32;
-  const rimZ = 0.7;
+  const { radius, hubY, rimZ } = WHEEL;
 
   b.body.add(prim.box(16, 2.2, 6), COLORS.stone, { y: 1.1, z: -1 });
   for (const face of loftFaces(
@@ -369,22 +373,15 @@ export function observationWheel(b: Builder): BuildingRecord {
   }
   b.body.add(prim.cyl(0.9, 0.9, rimZ * 2 + 1.6, 10), 0x4a5266, { y: hubY, rx: Math.PI / 2 });
 
-  const point = (i: number, r: number, zz: number): THREE.Vector3 => {
-    const a = (i / segments) * Math.PI * 2;
-    return v(Math.cos(a) * r, hubY + Math.sin(a) * r, zz);
-  };
-  for (const zz of [rimZ, -rimZ]) {
-    for (let i = 0; i < segments; i++) litEdge(b.glow, point(i, radius, zz), point(i + 1, radius, zz), zz > 0 ? 0.5 : 0.36, WARM_WHITE, zz > 0 ? 1 : 0.7);
-  }
-  for (let i = 0; i < segments; i += 2) litEdge(b.glow, point(i, radius * 0.9, rimZ), v(0, hubY, rimZ), 0.12, WARM_WHITE, 0.5);
-  // Gondolas: lit cabins hanging between the rims.
-  const cabins = 20;
-  for (let i = 0; i < cabins; i++) {
-    const p = point((i / cabins) * segments, radius + 0.1, 0);
-    b.glow.quad(v(p.x - 0.5, p.y - 0.85, rimZ + 0.15), v(p.x + 0.5, p.y - 0.85, rimZ + 0.15), v(p.x + 0.5, p.y - 0.05, rimZ + 0.15), v(p.x - 0.5, p.y - 0.05, rimZ + 0.15), i % 4 === 0 ? GOLD : 0xffe6b0, [0.95, 0.95, 0.95, 0.95]);
+  // The rims, spokes and gondolas turn, so they are built by `wheel.ts` in the moving layer. The water still
+  // mirrors the lower gondolas, where they always are.
+  const segments2 = 20;
+  for (let i = 0; i < segments2; i++) {
+    const a = (i / segments2) * Math.PI * 2;
+    const p = v(Math.cos(a) * (radius + 0.1), hubY + Math.sin(a) * (radius + 0.1), 0);
     if (p.y < hubY) b.mirror({ x: p.x, y: p.y, z: rimZ, width: 0.9, color: GOLD, strength: 0.8, always: true });
   }
-  b.glow.gem(0, hubY + radius + 0.9, 0, 0.3, 0xe0463c);
+  b.glow.gem(0, hubY + 0.2, rimZ + 1.0, 0.25, 0xffe6a8);
   return { kind: "attraction", name: "Observation Wheel", x: 0, z: 0, halfWidth: radius, height: hubY + radius + 0.6 };
 }
 
@@ -442,6 +439,8 @@ export function icc(b: Builder, x: number, z: number): BuildingRecord {
   }
   loop(b, rings[5]!, 0.3, 0xe8f0ff, 1);
   loop(b, rings[3]!, 0.22, 0xe8f0ff, 0.8);
+  b.show?.beam(v(x, top - 1, z));
+  b.show?.beam(v(x, top - 3, z), true);
   return { kind: "landmark", name: "ICC", x, z, halfWidth: 10, height: top };
 }
 
@@ -638,6 +637,7 @@ export function harbourCity(b: Builder, x: number, z: number): BuildingRecord {
     }
     const topY = Math.max(...rings[rings.length - 1]!.map((p) => p.y));
     b.glow.gem(cx, topY + 1, z, 0.3, 0xe0463c);
+    if (t.form === "gateway" || t.form === "octagon") b.show?.beam(v(cx, topY, z));
     tallest = Math.max(tallest, topY + 1);
   }
   return { kind: "landmark", name: "Harbour City", x, z, halfWidth: length / 2, height: tallest };
@@ -821,6 +821,8 @@ export function rosewood(b: Builder, x: number, z: number): BuildingRecord {
   }
   loop(b, rings[rings.length - 1]!, 0.26, WARM_WHITE, 0.9);
   b.glow.gem(x, top + 5.6, z, 0.3, 0xe0463c);
+  b.show?.beam(v(x, top + 3, z));
+  b.show?.beam(v(x, top + 1, z), true);
   mirrorColumn(b, x, z - hd, [12, 24, 36], WARM, 1.1);
   return { kind: "landmark", name: "Rosewood Hong Kong", x, z, halfWidth: hw, height: top + 5.6 };
 }

@@ -20,6 +20,8 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 | Zoom | Mouse wheel (about 12% a notch), or pinch |
 | Light show | Click or tap the Christmas tree; click again to stop |
 | Snow | The dim "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
+| Symphony of Lights | The dim "Symphony" button (off until you click it) |
+| Fireworks | The dim "Fireworks" button launches a 28-second show; click again to stop early. Silent unless the music is on |
 | Music | The dim "Music" button, bottom right (off until you click it) |
 
 The camera cannot go under the water.
@@ -39,6 +41,9 @@ harbour.view(-7, 46, 2) // the default angle, zoomed 2x, for a close look at the
 harbour.stats()         // draw calls and triangles
 harbour.ferry()         // where the ferry is and what it is doing
 harbour.ferryCheck()    // sails a whole round trip and checks the hull never touches land
+harbour.boatCheck()     // every boat over 228 s: never on land, over anything built, or near another boat
+harbour.boatList()      // each boat and where it is now
+harbour.richness()      // counts: boats, beams, outlines, firework shells, drones, twinkling lights
 harbour.live()          // snow, tree show, music and click state
 harbour.harbourInView() // how much of the screen is water, and the camera height
 harbour.limits()        // drives the camera and the pan past every limit and reports where they stopped
@@ -50,6 +55,8 @@ harbour.limits()        // drives the camera and the pan past every limit and re
 - The Star Ferry crossing between the Tsim Sha Tsui and Central piers on a gentle arc. It pauses at each pier and leaves a wake.
 - A light show on the tree: click it to start, click again to stop.
 - A soft music-box "Silent Night", synthesised in the browser, off until you turn it on.
+- Panning (review 1).
+- Review 2: a cargo ship, a North Point ferry, a junk with red sails and two launches; the Symphony of Lights; fireworks; the Peak Tower and the Peak Tram; the Observation Wheel turning; Christmas lights along both promenades, outlines and a light display by the Wheel; twinkling windows and glowing lamps; Santa's sleigh now and then; drones forming a tree during the tree's light show. On load only the snow is on.
 
 See `.kiro/specs/session-2-live/`.
 
