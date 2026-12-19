@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { FERRY, SIZES, WORLD } from "./render/config";
 import { hullFootprint, waterClearance } from "./render/ferry-route";
 import { checkBoats, closestApproach, StructureIndex, type CheckedBoat } from "./render/boat-check";
-import { ShiftedRoute } from "./render/boat-routes";
+import { PassRoute, ShiftedRoute } from "./render/boat-routes";
+import { BOATS } from "./render/config";
 import type { MusicBox } from "./audio/music-box";
 import type { Hud } from "./ui/hud";
 import type { TreeClick } from "./ui/tree-click";
@@ -467,6 +468,51 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
       return rows.sort((a, b) => b.gap - a.gap).slice(0, 8);
     },
 
+    /**
+     * For tuning a ship passing through: tries every crossing time in `travel` with every start offset, and
+     * returns the timetables that keep it furthest from every other boat.
+     */
+    passTimetables(name: "cruise" | "cargo", travel: number[], step = 2) {
+      const boats = this.boatList();
+      const label = name === "cruise" ? "Cruise ship" : "Cargo ship";
+      const others = boats.filter((b) => b.name !== label);
+      const target = boats.find((b) => b.name === label)!;
+      const rows: { travel: number; offset: number; gap: number; worst: string }[] = [];
+      for (const t of travel) {
+        for (let o = 0; o < BOATS.commonPeriod; o += step) {
+          const route = new PassRoute(BOATS.routes[name].waypoints, BOATS.commonPeriod, t, o);
+          let gap = Infinity;
+          let worst = "";
+          for (const b of others) {
+            const c = closestApproach({ ...target, route }, b, 0.5);
+            if (c.gap < gap) {
+              gap = c.gap;
+              worst = b.name;
+            }
+          }
+          rows.push({ travel: t, offset: o, gap: +gap.toFixed(2), worst });
+        }
+      }
+      return rows.sort((a, b) => b.gap - a.gap).slice(0, 10);
+    },
+
+    /** For tuning: for one crossing time, which start offsets keep the ship `need` clear of each other boat. */
+    passConflicts(name: "cruise" | "cargo", travel: number, need = 3, step = 2) {
+      const boats = this.boatList();
+      const label = name === "cruise" ? "Cruise ship" : "Cargo ship";
+      const target = boats.find((b) => b.name === label)!;
+      const out: Record<string, string> = {};
+      for (const b of boats.filter((x) => x.name !== label)) {
+        let row = "";
+        for (let o = 0; o < BOATS.commonPeriod; o += step) {
+          const route = new PassRoute(BOATS.routes[name].waypoints, BOATS.commonPeriod, travel, o);
+          row += closestApproach({ ...target, route }, b, 0.5).gap >= need ? "." : "X";
+        }
+        out[b.name] = row;
+      }
+      return out;
+    },
+
     /** Counts of the things that make the scene live: boats, beams, outlines, shells, sparks, drones, bulbs. */
     richness() {
       const p = renderer.harbour.parts;
@@ -478,6 +524,10 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         fireworkParticles: p.fireworks.particleCount,
         fireworkShowSeconds: +p.fireworks.duration.toFixed(1),
         drones: p.drones.count,
+        droneShapes: p.drones.shapes.map((s) => s.name),
+        festiveBulbs: p.festive.count,
+        festivePictures: renderer.harbour.festiveMotifs.length,
+        festivePicturesByKind: renderer.harbour.festiveMotifs.reduce<Record<string, number>>((m, k) => ((m[k] = (m[k] ?? 0) + 1), m), {}),
         twinkleVertices: p.twinkle.mesh.geometry.getAttribute("position").count,
         movingVertices: p.dynamic.body.vertexCount + p.dynamic.glow.vertexCount + p.dynamic.water.vertexCount,
       };
@@ -526,6 +576,8 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         fireworksShowTime: +parts.fireworks.showTime.toFixed(1),
         fireworksButton: live.hud.fireworks.element.textContent,
         dronesFlying: parts.drones.isAnimating,
+        droneShape: parts.drones.shapeName,
+        droneVisible: parts.drones.points.visible,
         sleighInSky: parts.sleigh.poseAt(renderer.harbour.ambientClock) !== null,
         boatClock: +renderer.harbour.boatTime.toFixed(1),
       };

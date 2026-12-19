@@ -2,6 +2,7 @@ import type { WindowLight } from "./facade";
 import type { Shape, VertexBatch } from "./geometry";
 import type { Rng } from "./rng";
 import type { TwinkleBatch } from "./twinkle";
+import type { FestiveBatch, MotifKind } from "./festive-lights";
 import type * as THREE from "three";
 
 /** Where the Symphony of Lights hangs its effects: every lit outline of a landmark, and its rooftop beams. */
@@ -51,6 +52,12 @@ export interface Builder {
   readonly show?: ShowAnchors;
   /** Share of the buildings being drawn now that get a Christmas outline (front rows by the water only). */
   outlineChance: number;
+  /** Christmas bulbs on rooflines, corners and pictures in lights on the waterfront buildings. */
+  readonly festive?: FestiveBatch;
+  /** Share of the buildings being drawn now that wear Christmas bulbs. */
+  festiveChance: number;
+  /** The pictures in lights put up so far, for the dev tools. */
+  readonly festiveMotifs?: MotifKind[];
   /** Scales the spacing of windows. Rows further back use fewer, larger windows, which saves triangles where fog hides detail. */
   pitchScale: number;
 }

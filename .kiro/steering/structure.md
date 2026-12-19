@@ -27,12 +27,14 @@ src/
     snow.ts          Falling snow: one Points draw call, motion in the shader
     dynamic-layer.ts Many small moving things drawn as three shared meshes (lit bodies, glow, light on the water)
     boat-routes.ts   Loop, pass-through and shifted routes on smooth curves, sharing one common period
-    boats.ts         The fleet: cargo ship, North Point ferry, junk with red sails, launches, with lights, glints and wakes
+    boats.ts         The fleet: cargo ship, cruise liner, North Point ferry, junk with red sails, launches, with lights, glints and wakes
     boat-check.ts    Dev tools only: every boat against the shores, built triangles and each other
-    movers.ts        The turning Wheel, Santa's sleigh, the drones, the Peak Tram car
+    movers.ts        The turning Wheel, Santa's sleigh, the Peak Tram car
     peak-tower.ts    The Peak Tower and the Peak Tram track
     twinkle.ts       One shader mesh for every light that changes on its own: twinkling windows, hill lights, strings, outlines, lamp pools
     decorations.ts   Promenade light strings, the Central waterfront light display
+    festive-lights.ts Christmas bulbs on waterfront buildings: rooflines, corner strings, pictures in lights; one Points mesh
+    drone-show.ts    The drone show: 256 drones flying five pictures, with reflections; one Points mesh
     symphony.ts      Symphony of Lights: lasers, searchlights and colour-changing outlines, off until asked
     fireworks.ts     Fireworks over the harbour: shells, bursts, sparks, reflections, off until asked
     tree-show.ts     The tree light show: patterns on the instanced lights, glow, sparkles
@@ -47,6 +49,7 @@ src/
     tree-click.ts    Click-without-drag on the tree, pointer cursor on hover
 .kiro/
   steering/          Always-on project rules (this folder)
+  skills/            victoria-harbour-scene/SKILL.md: the scene rules as a Kiro skill
   specs/             One folder per session
 ```
 

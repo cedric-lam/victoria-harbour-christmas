@@ -36,6 +36,13 @@
   - [x] 8.8 Reduced motion freezes the twinkling and grounds the sleigh
   - [x] 8.9 Real input: buttons, tree click with drones, drags and wheel toggle nothing, audio silent until music, boat check, Wheel and sleigh movement
   - _Requirements: R7, R8, R9, R10, R11, R12_
+- [x] 9. Further enrichment (review 3)
+  - [x] 9.1 `festive-lights.ts`: one Points layer of bulbs sized in world units; rooflines, corner strings and pictures in lights on front-row buildings of both shores (`buildings.ts` records each style's front face and roof)
+  - [x] 9.2 `drone-show.ts`: 256 drones, five pictures, matched morphs worked out at load, reflections; replaces the 32-drone tree
+  - [x] 9.3 Fireworks: volleys, wider bursts and spread, three-wave finale, about 28 s; firework sounds limited in a volley
+  - [x] 9.4 Cruise liner on its own lane, timetable chosen with `harbour.passTimetables()` (at least 3.4 units from every boat)
+  - [x] 9.5 Real input: defaults, tree click flies all five pictures, second click lands them, fireworks auto-off and silent, boat check, drags and wheel toggle nothing
+  - _Requirements: R13, R14, R15, R16_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

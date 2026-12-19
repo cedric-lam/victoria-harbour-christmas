@@ -18,7 +18,9 @@ import { routeTwinklingWindows } from "./facade";
 import { buildTwinkle, TwinkleBatch, type Twinkle } from "./twinkle";
 import { DynamicLayer, type DynamicLayers } from "./dynamic-layer";
 import { Fleet } from "./boats";
-import { Drones, Sleigh, Tram, Wheel } from "./movers";
+import { Sleigh, Tram, Wheel } from "./movers";
+import { DroneShow } from "./drone-show";
+import { buildFestiveLights, FestiveBatch, type FestiveLights } from "./festive-lights";
 import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
 import { Symphony } from "./symphony";
 import { Fireworks, type FireworkEvent } from "./fireworks";
@@ -45,12 +47,15 @@ export interface HarbourParts {
   readonly treeShow: TreeShow;
   /** Lights that change by themselves: windows, strings, hill lights, street-lamp glows. One draw call. */
   readonly twinkle: Twinkle;
-  /** Everything small that moves (boats, the Wheel, the sleigh, drones, the tram), in three shared meshes. */
+  /** Christmas bulbs on the waterfront buildings: rooflines, corners and pictures in lights. One draw call, points. */
+  readonly festive: FestiveLights;
+  /** Everything small that moves (boats, the Wheel, the sleigh, the tram), in three shared meshes. */
   readonly dynamic: DynamicLayers;
   readonly fleet: Fleet;
   readonly wheel: Wheel;
   readonly sleigh: Sleigh;
-  readonly drones: Drones;
+  /** The drone show, flown while the tree light show is on. One draw call, shown only while it flies. */
+  readonly drones: DroneShow;
   readonly tram: Tram;
   readonly symphony: Symphony;
   readonly fireworks: Fireworks;
@@ -61,6 +66,8 @@ export class HarbourScene {
   readonly parts: HarbourParts;
   readonly metrics: SceneMetrics;
   readonly ferryRoute = new FerryRoute();
+  /** The pictures in lights on the waterfront buildings, one entry each (dev tools). */
+  festiveMotifs: readonly string[] = [];
   /** Seconds of animation so far. It only advances while the page is drawing, so nothing jumps after a hidden tab. */
   private time = 0;
   private ferryTime: number;
@@ -117,13 +124,15 @@ export class HarbourScene {
     const rng = new Rng(1224);
     const glow = new VertexBatch();
     const twinkleBatch = new TwinkleBatch();
+    const festiveBatch = new FestiveBatch();
 
     const farShore = buildFarShore(glow, rng);
     const hills = buildHills(glow, twinkleBatch);
     // While the city is built, a few windows go to the twinkle layer instead of the still glow.
     routeTwinklingWindows(twinkleBatch);
-    const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt, twinkleBatch);
+    const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt, twinkleBatch, festiveBatch);
     routeTwinklingWindows(null);
+    this.festiveMotifs = skyline.festiveMotifs;
     const promenade: Promenade = buildPromenade(glow);
     // Christmas strings along both waterfronts, and the light display beside the Wheel.
     kowloonStrings(twinkleBatch, promenade.lamps);
@@ -144,7 +153,7 @@ export class HarbourScene {
     const fleet = new Fleet(dynamic);
     const wheel = new Wheel(dynamic);
     const sleigh = new Sleigh(dynamic);
-    const drones = new Drones(dynamic);
+    const drones = new DroneShow();
     const tram = new Tram(dynamic, skyline.tramTrack);
     const symphony = new Symphony(skyline.show);
     const fireworks = new Fireworks();
@@ -180,6 +189,8 @@ export class HarbourScene {
     const glowMesh = make(glow.build(), glowMaterial, "glow");
     const twinkle = buildTwinkle(twinkleBatch);
     this.disposables.push(twinkle.mesh.geometry, twinkle.material);
+    const festive = buildFestiveLights(festiveBatch);
+    this.disposables.push(festive.points.geometry, festive.material);
     for (const layer of [dynamic.body, dynamic.glow, dynamic.water]) {
       layer.finish();
       this.disposables.push(layer.mesh.geometry);
@@ -198,11 +209,13 @@ export class HarbourScene {
       ferry.root,
       snow.points,
       twinkle.mesh,
+      festive.points,
       dynamic.body.mesh,
       dynamic.glow.mesh,
       dynamic.water.mesh,
       symphony.mesh,
       fireworks.points,
+      drones.points,
     );
     this.disposables.push(
       tree.body.geometry,
@@ -215,6 +228,7 @@ export class HarbourScene {
       treeShow,
       symphony,
       fireworks,
+      drones,
     );
 
     scene.updateMatrixWorld(true);
@@ -233,6 +247,7 @@ export class HarbourScene {
       snow,
       treeShow,
       twinkle,
+      festive,
       dynamic,
       fleet,
       wheel,
@@ -328,6 +343,7 @@ export class HarbourScene {
     }
     if (this.ambientMotion) this.ambientTime += dt;
     p.twinkle.update(this.ambientTime);
+    p.festive.update(this.ambientTime);
     p.wheel.update(this.time);
     p.sleigh.update(this.time);
     p.tram.update(this.time);
@@ -335,7 +351,7 @@ export class HarbourScene {
     if (p.symphony.isAnimating) p.symphony.update(dt);
     // The drones fly while the tree's light show is on.
     p.drones.set(p.treeShow.isOn);
-    if (p.drones.isAnimating) p.drones.update(dt, this.time);
+    if (p.drones.isAnimating) p.drones.update(dt, this.time, camera);
     this.updateLayers();
     if (p.treeShow.isAnimating) p.treeShow.update(dt, camera, pixelRatio, zoom);
     return true;

@@ -1,6 +1,6 @@
 # Session 2: Live scene - Requirements
 
-Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), and review 2 made the whole scene richer (R7 to R12). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
+Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), and review 3 enriched it further (R13 to R16). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
 
 ### R1. Snow toggle
 
@@ -70,10 +70,33 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 1. On load, snow is on and everything else is off: Symphony off, fireworks off, music off, tree show off, no drones, no audio context.
 2. No orbit drag, pan drag or wheel zoom SHALL toggle any button or show.
 
+### R13. Christmas lights on the waterfront buildings (review 3)
+
+1. Many more front-row buildings on BOTH shores SHALL wear Christmas lights: bulbs along the roofline, strings down the front corners on some, and on many a picture in lights on the face that looks at the harbour (Island) or the camera (Kowloon): a tree, a star, a snowflake, a bell, a wreath, a gift, "XMAS" or "NOEL".
+2. Warm gold, red, green and warm white, with cool white only for snowflakes. No pink or teal. Changes are slow (a chase wave or a soft glow of several seconds); nothing blinks.
+3. The bulbs SHALL be points sized in world units, in one draw call, so they add no triangles and scale with the zoom. Which buildings get lights is decided from where they stand, so the city layout is unchanged.
+
+### R14. A bigger drone show (review 3)
+
+1. While the tree light show is on, 256 drones SHALL fly over the open water east of the Tsim Sha Tsui tip: a Christmas tree, a star, a snowflake, a heart and "MERRY CHRISTMAS", in turn and round again, each picture held for about 6.5 s.
+2. Between pictures each drone SHALL fly smoothly to a nearby place in the next picture, so the pictures melt into each other.
+3. The drones SHALL be mirrored on the water (squashed so the reflection stays on the water), and left out over land.
+4. Stopping the tree show SHALL fly the drones back down to the water and put their lights out. The drones are one draw call, shown only while they fly.
+
+### R15. Bigger fireworks (review 3)
+
+1. The show SHALL be larger: volleys of two to four shells spread across the harbour from Wan Chai to West Kowloon, bursts about 1.4 times wider, 190 sparks a shell, and a three-wave finale right across the harbour ending in a curtain of gold willows.
+2. It stays about 28 seconds, off by default, silent unless the music is on, and turns itself off at the end. With the music on, at most three sounds of a kind play in any 0.4 s, each quieter than the one before, so a volley is not loud.
+
+### R16. Cruise ship (review 3)
+
+1. A large lit cruise liner SHALL sail slowly through the harbour from west to east: a white hull with a dark boot topping, five decks of lit cabin windows, a lit bridge, a dark funnel with a gold band, and dressing lights from bow to mast to funnel to stern, with a wake and glints.
+2. It SHALL never touch land or anything built, and keep at least 3 units from every other boat (`harbour.boatCheck()`). Every existing boat and the Star Ferry are unchanged.
+
 ### R5. Performance
 
-1. At most about 20 draw calls in the default view. After review 2 it is 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
-2. Triangles stay under 120,000 (115,904 in the default view, 117,120 with the Symphony on).
+1. At most about 24 draw calls (review 3 budget). After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
+2. Triangles stay under 120,000 (117,075 in the default view after review 3, 118,291 with the Symphony on).
 3. The CPU cost of moving things each frame SHALL be measured and reported. Smoothness on the Surface Laptop 4 is for the user to verify: there is no GPU in the sandbox.
 
 ### Acceptance test
@@ -83,5 +106,6 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 3. `harbour.ferryCheck()` returns `ok: true` for a whole round trip.
 4. A real click on the tree starts the show and a second click stops it; a drag that starts on the tree does not.
 5. No audio context exists until the music button is clicked; it plays after, and stops at once.
+8. Review 3: the building lights show on both shores, the drone show flies all five pictures and lands when the tree show stops, the fireworks run about 28 s and end by themselves, and the cruise ship passes with `harbour.boatCheck()` still `ok: true`.
 7. Review 2: `harbour.boatCheck()` returns `ok: true`. The Symphony and Fireworks buttons start and stop their shows; the fireworks end by themselves and make no sound with the music off. The Wheel turns, the sleigh crosses, the tree click flies the drones. The defaults are calm (R12).
 6. `harbour.proportions()` all PASS, `harbour.landmarks()` offsets 20 px or less, `harbour.framing()` both shores in frame.

@@ -4,7 +4,8 @@ import { harbourMidZ } from "./shore";
 import { Rng } from "./rng";
 
 /**
- * Fireworks over the middle of the harbour: a show of about 26 seconds. Shells rise from barges on the water with
+ * Fireworks over the middle of the harbour: a show of about 28 seconds, volleys of two to four shells and a
+ * three-wave finale right across the harbour. Shells rise from barges on the water with
  * a short trail, burst into peonies, rings, palms and gold willows, and their sparks fall and fade. Every spark
  * is mirrored on the water below it. It is one `THREE.Points` mesh and one draw call: every particle's path is
  * worked out in the vertex shader from the show's clock, so a frame sets one uniform.
@@ -128,16 +129,35 @@ function programme(): Shell[] {
     const z = harbourMidZ(x) + rng.range(-6, 6);
     shells.push({ launch, rise: rng.range(2.0, 2.6), height: rng.range(F.height[0], F.height[1]), x, z, kind, color });
   };
-  // An opening, a build, and a finale of gold willows with a burst of colour over them.
+  // The main show: volleys of two to four shells, each from its own barge along the harbour, mixed in kind and
+  // colour, a little apart in time so they open one after another.
+  const span = F.spanX[1] - F.spanX[0];
   let t = 0.3;
+  let v = 0;
   while (t < F.mainSeconds) {
-    add(t, kinds[shells.length % 4]!, colors[shells.length % colors.length]!);
-    if (shells.length % 5 === 3) add(t + 0.25, "peony", colors[(shells.length + 2) % colors.length]!);
-    t += rng.range(0.7, 1.2);
+    const size = Math.round(rng.range(F.volleySize[0], F.volleySize[1] + 0.99) - 0.49);
+    const lane = rng.range(0, 1);
+    for (let k = 0; k < size; k++) {
+      // Spread the volley across the harbour, so its shells do not burst on top of each other.
+      const x = F.spanX[0] + ((((lane + k / size) % 1) + rng.range(-0.04, 0.04) + 1) % 1) * span;
+      add(t + k * rng.range(0.12, 0.3), kinds[(v + k) % 4]!, colors[(v * 2 + k) % colors.length]!, x);
+    }
+    v++;
+    t += rng.range(F.volleyGap[0], F.volleyGap[1]);
   }
-  for (let k = 0; k < F.finaleShells; k++) {
-    const x = F.spanX[0] + ((F.spanX[1] - F.spanX[0]) * (k + 0.5)) / F.finaleShells;
-    add(F.mainSeconds + 0.4 + k * 0.18, k % 2 === 0 ? "willow" : "peony", k % 2 === 0 ? 0xffc860 : colors[k % colors.length]!, x);
+  // The finale: waves right across the harbour, the last a curtain of gold willows with white peonies over it.
+  const start = Math.max(t, F.mainSeconds) + 0.3;
+  const n = F.finaleShellsPerWave;
+  for (let w = 0; w < F.finaleWaves; w++) {
+    const last = w === F.finaleWaves - 1;
+    for (let k = 0; k < n; k++) {
+      const x = F.spanX[0] + (span * (k + 0.5)) / n + rng.range(-3, 3);
+      const kind: ShellKind = last ? (k % 2 === 0 ? "willow" : "peony") : k % 3 === 0 ? "ring" : k % 3 === 1 ? "peony" : "palm";
+      const color = last ? (k % 2 === 0 ? 0xffc860 : 0xfff2d8) : colors[(k + w * 2) % colors.length]!;
+      // Each wave sweeps across, from the middle out on the last one.
+      const order = last ? Math.abs(k - (n - 1) / 2) : k;
+      add(start + w * F.finaleWaveGap + order * 0.07, kind, color, x);
+    }
   }
   return shells;
 }
@@ -206,7 +226,7 @@ export class Fireworks {
             const a = i * 2.39996;
             d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
           }
-          const speed = (s.kind === "willow" ? 30 : s.kind === "palm" ? 48 : 56) * rng.range(0.85, 1.1);
+          const speed = F.speed[s.kind] * rng.range(0.85, 1.1);
           const life = (s.kind === "willow" ? 3.4 : 2.2) * rng.range(0.85, 1.15);
           const col = s.kind === "willow" ? 0xffc860 : rng.chance(0.15) ? 0xfff2d8 : s.color;
           const size = rng.range(F.sparkSize[0], F.sparkSize[1]);

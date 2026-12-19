@@ -93,6 +93,31 @@ One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 
 - The Central waterfront display, 11.5 east of the Wheel: a cone of light strings with a gold star and gift boxes.
 - Reduced motion: the twinkle clock stops and the sleigh is grounded.
 
+## Review 3: richer still
+
+### Christmas lights on the buildings (`festive-lights.ts`, `buildings.ts`)
+
+- Each building type now records where lights can hang: its front face (half-widths at bottom and top, z at bottom and top for tapering towers, the heights it runs between) and the outline of its top roof. Setbacks use the bottom tier's face and the top tier's roof; podium towers the tower; chamfered slim towers the narrower face between the cut corners; stepped slabs their front section.
+- Shares that wear lights: Island rows 0, 1 and 2 at 66%, 46% and 24%; Kowloon blocks within 36 of the water at 50%. Chosen with `hash3` of the position, so the seeded city is unchanged. A building already wearing an outline keeps it and gets no roofline.
+- On each: a roofline string (spacing 0.8, one of five colour schemes, chase), corner strings on 40%, and a picture on 75% when one fits (cell 0.36 to 1.0 units, at most 70% of the face's height, near the top). Pictures are chosen by weight: tree 3, star 2, snowflake 2, wreath 1.5, XMAS 1.5, bell, gift and NOEL 1.
+- 9,990 bulbs and 102 pictures. One `Points` mesh, additive, depth-tested, no fog. Point size is the bulb's world radius times the orthographic projection's pixels per unit (read from the drawing buffer in `onBeforeRender`), clamped to 2.2 to 18 px.
+
+### Drone show (`drone-show.ts`)
+
+- 256 drones over the water at (-92, 15), base 16 above the water, in a plane facing the default camera. Pictures are sampled evenly along polylines (`sampleCurves`) to exactly 256 points; the letters use a 5 by 7 grid (218 drones) and the rest draw a line under them.
+- Timeline: lift off from a grid of pads on the water over 7 s (outside drones first), hold 6.5 s, morph 3.6 s with a staggered start and a 1.2-unit rise mid-flight, round the five pictures. Off: land over 5 s with the lights fading out.
+- Matching: from one picture to the next is greedy nearest-free-place, farthest drones first, worked out once at load (5.6 ms in the headless browser). Only lift-off is matched at run time.
+- Reflections: each drone has a second point on the water, `above × cot(elevation) × 0.42` towards the camera, at 0.34 brightness with a slight waver, dropped where `waterClearance` is under 1.
+- CPU: about 0.5 ms a frame for the drones in the headless browser.
+
+### Fireworks
+
+`FIREWORKS`: barges from x -115 to 85, bursts at 86 to 124, spark speeds 80 (peony, ring), 66 (palm), 44 (willow), 190 sparks, flash 120. Main show to 17.5 s in volleys of 2 to 4 shells every 1.3 to 2 s, spread across the span; finale of three waves of 9 shells, 1.1 s apart, the last gold willows and white peonies from the middle out. 63 shells, 50,549 points, 27.9 s.
+
+### Cruise ship (`boats.ts`)
+
+46 long, 7.6 beam. Lane: west to east, from the western approach south of the cargo lane past Central, between the cargo lane and Tsim Sha Tsui, south of the Hung Hom launch's loop and out towards Lei Yue Mun. Travel 212 s, offset 27 s in the 228 s common period, chosen with `harbour.passTimetables()` and `harbour.passConflicts()`: closest approach 3.49 units (to the cargo ship). About 1,400 triangles in the moving layers, no new draw calls.
+
 ## HUD
 
 The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
@@ -101,6 +126,11 @@ The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`
 
 | State | Calls | Triangles |
 | --- | --- | --- |
+| Default view (review 3) | 21 | 117,075 |
+| Symphony on (review 3) | 22 | 118,291 |
+| Fireworks running (review 3) | 22 | 117,075 |
+| Tree show and drones (review 3) | 24 | 117,077 |
+| Tree show, Symphony and fireworks together (review 3) | 26 | 118,293 |
 | Default view (review 2) | 20 | 115,904 |
 | Symphony on | 21 | 117,120 |
 | Fireworks running | 21 | 115,904 |

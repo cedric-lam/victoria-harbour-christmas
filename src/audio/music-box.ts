@@ -119,6 +119,7 @@ export class MusicBox {
   private noise: AudioBuffer | null = null;
   /** A little variety between firework sounds, without `Math.random`. */
   private jitterSeed = 7;
+  private readonly recentSounds: Record<"launch" | "burst", number[]> = { launch: [], burst: [] };
   private jitter(): number {
     this.jitterSeed = (this.jitterSeed * 16807) % 2147483647;
     return this.jitterSeed / 2147483647;
@@ -131,6 +132,12 @@ export class MusicBox {
   firework(kind: "launch" | "burst"): void {
     if (!this.playing || !this.ctx || !this.master) return;
     const ctx = this.ctx;
+    // Volleys and the finale send many shells at once. Play at most three sounds of a kind in any 0.4 s, each a
+    // little quieter than the one before, so a volley is no louder than a single shell plus a little.
+    const recent = (this.recentSounds[kind] = this.recentSounds[kind].filter((t) => ctx.currentTime - t < 0.4));
+    if (recent.length >= 3) return;
+    recent.push(ctx.currentTime);
+    const level = MUSIC.fireworkLevel / (1 + 0.6 * (recent.length - 1));
     if (!this.noise) {
       const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -157,7 +164,7 @@ export class MusicBox {
       src.stop(at + length + 0.05);
     };
     if (kind === "launch") {
-      burst(now, 0.7, MUSIC.fireworkLevel * 0.25, "bandpass", 900);
+      burst(now, 0.7, level * 0.25, "bandpass", 900);
       return;
     }
     // The thump: a low sine falling in pitch, and filtered noise.
@@ -166,13 +173,13 @@ export class MusicBox {
     osc.frequency.exponentialRampToValueAtTime(40, now + 0.5);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(MUSIC.fireworkLevel, now + 0.01);
+    g.gain.linearRampToValueAtTime(level, now + 0.01);
     g.gain.exponentialRampToValueAtTime(1e-4, now + 0.7);
     osc.connect(g).connect(this.master);
     osc.start(now);
     osc.stop(now + 0.75);
-    burst(now, 0.9, MUSIC.fireworkLevel * 0.6, "lowpass", 500);
-    for (let i = 0; i < 6; i++) burst(now + 0.25 + i * 0.09 + this.jitter() * 0.05, 0.06, MUSIC.fireworkLevel * 0.18, "highpass", 3000);
+    burst(now, 0.9, level * 0.6, "lowpass", 500);
+    for (let i = 0; i < 6; i++) burst(now + 0.25 + i * 0.09 + this.jitter() * 0.05, 0.06, level * 0.18, "highpass", 3000);
   }
 
   /** Schedules every note that starts in the next half second. */

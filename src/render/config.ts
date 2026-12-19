@@ -87,6 +87,7 @@ export const FERRY = {
 export const BOATS = {
   commonPeriod: 228,
   cargo: { length: 34, beam: 6 },
+  cruise: { length: 46, beam: 7.6 },
   largeFerry: { length: 18, beam: 4.4 },
   junk: { length: 10, beam: 2.8 },
   launch: { length: 5.5, beam: 1.9 },
@@ -99,6 +100,19 @@ export const BOATS = {
       ] as [number, number][],
       travelSeconds: 190,
       offset: 142,
+    },
+    /**
+     * A cruise liner sailing through eastwards, the other way to the cargo ship and on the Kowloon side of its
+     * lane, from the western approach past Tsim Sha Tsui and out towards Lei Yue Mun. It passes under the drone
+     * show off Tsim Sha Tsui East.
+     */
+    cruise: {
+      waypoints: [
+        [-282.3, 307.3], [-120.5, 311.8], [-0.5, 321.8], [150.5, 331.8], [250.5, 327.3], [330.5, 338.2], [399.5, 369.1], [470.5, 380], [517.7, 361.8], [559.5, 350], [599.5, 340], [645, 320], [690.5, 285.5], [759.5, 263.6], [859.5, 248], [999.5, 242], [1172.3, 250],
+      ] as [number, number][],
+      travelSeconds: 212,
+      /** Chosen with `harbour.passTimetables()`: at least 3.4 units clear of every other boat. */
+      offset: 27,
     },
     /** The cross-harbour ferry between Hung Hom and North Point. */
     largeFerry: { hungHom: [610, 214] as [number, number], northPoint: [770, 308] as [number, number], crossingSeconds: 42, pauseSeconds: 15, offset: 0 },
@@ -158,16 +172,23 @@ export const SYMPHONY = {
 
 /** Fireworks over the middle of the harbour: about 26 seconds, from barges on the water. Natural colours only. */
 export const FIREWORKS = {
-  spanX: [-60, 40] as const,
-  height: [92, 118] as const,
+  /** Where the barges are along the harbour: the whole stretch from Wan Chai to West Kowloon. */
+  spanX: [-115, 85] as const,
+  height: [86, 124] as const,
   colors: [0xffc860, 0xe8453c, 0x4fd27a, 0xfff2d8, 0xb8ccff, 0xffa040] as const,
-  /** Seconds of the main show, then the finale. */
-  mainSeconds: 20,
-  finaleShells: 8,
-  sparks: 130,
-  /** Point sizes in CSS pixels at zoom 1. */
-  flashSize: 90,
-  sparkSize: [5, 8] as const,
+  /** The main show: a volley of two to four shells every `volleyGap` seconds, then the finale. */
+  mainSeconds: 17.5,
+  volleyGap: [1.3, 2.0] as const,
+  volleySize: [2, 4] as const,
+  /** The finale: waves of shells right across the harbour, then a curtain of gold willows. */
+  finaleWaves: 3,
+  finaleShellsPerWave: 9,
+  finaleWaveGap: 1.1,
+  sparks: 190,
+  /** How fast sparks leave a burst, by kind; a burst opens to about speed / 2.4 units across. */
+  speed: { peony: 80, ring: 80, palm: 66, willow: 44 },
+  flashSize: 120,
+  sparkSize: [5.5, 9] as const,
 } as const;
 
 /** Santa's sleigh: crosses the sky high over the Island hills now and then. */
@@ -185,23 +206,80 @@ export const SLEIGH = {
   scale: 1,
 } as const;
 
-/** The drones that form a Christmas tree over the harbour during the tree's light show. */
+/**
+ * Christmas bulbs on the waterfront buildings of both shores (review 3): rooflines, corner strings and pictures in
+ * lights. Points in world units, one draw call.
+ */
+export const FESTIVE = {
+  colors: {
+    red: 0xe83a3a,
+    gold: 0xffc94a,
+    green: 0x3fd36a,
+    white: 0xfff0d0,
+    warm: 0xffd9a0,
+    amber: 0xffa040,
+    /** Cool white for snowflakes, never blue enough to read as teal. */
+    ice: 0xdce6ff,
+  },
+  /** Share of each Island row (0 by the water) that wears bulbs. */
+  islandRowShare: [0.66, 0.46, 0.24] as readonly number[],
+  /** Kowloon blocks this close to the water, and the share of them that wear bulbs. */
+  kowloonFromWater: 36,
+  kowloonShare: 0.5,
+  minHeight: 7,
+  roofSpacing: 0.8,
+  roofBulb: 0.3,
+  dropSpacing: 1.0,
+  dropBulb: 0.26,
+  /** Share of the decorated buildings with strings down their front corners, and with a picture on the front. */
+  cornerShare: 0.4,
+  motifShare: 0.75,
+  /** A picture's grid cell, smallest and largest, in world units; it takes at most this share of the face's height. */
+  motifCell: [0.36, 1.0] as const,
+  motifShareOfFace: 0.7,
+  motifMargin: 0.9,
+  /** A picture's bulb radius, as a share of its cell. */
+  motifBulb: 0.44,
+  /** How often each picture is chosen, among those that fit the face. */
+  motifWeights: { tree: 3, star: 2, snowflake: 2, wreath: 1.5, bell: 1, gift: 1, xmas: 1.5, noel: 1 } as Record<string, number>,
+  /** How far in front of the wall the bulbs hang. */
+  standOff: 0.16,
+  /** Slow: a chase wave takes about 5 s to pass, a picture's glow about 7 s. */
+  chaseRate: 1.2,
+  motifRate: 0.9,
+} as const;
+
+/**
+ * The drone show flown while the tree's light show is on: `count` drones over the open water east of the Tsim Sha
+ * Tsui tip, flying a Christmas tree, a star, a snowflake, a heart and "MERRY CHRISTMAS" in turn. It sits low over
+ * the water, on the Kowloon side of the harbour, so the default view sees it against the dark water: higher up it
+ * would sit in front of the lit Island skyline, and further out it would sit in front of the junk's red sails.
+ * The base is above the cruise ship's funnel, so the ship can pass underneath.
+ */
 export const DRONES = {
+  count: 256,
+  centre: [-92, 15] as const,
+  base: 16,
+  /** Where they take off from and land: a grid of pads on the water under the show. */
+  launch: [-92, 15] as const,
+  /** Each light's radius, in world units. */
+  size: 0.5,
+  brightness: 1.15,
+  reflection: 0.34,
   /**
-   * Over the open water east of the Tsim Sha Tsui tip, low enough that the default view sees the tree against the
-   * dark water. Higher up it would sit in front of the lit Island skyline and disappear into it.
+   * A true mirror image of the show would land on the Kowloon shore in the default view, so it is drawn squashed
+   * to this share of its height, as a glimmer on the water in front of the drones (as the fireworks are).
    */
-  centre: [-80, -12] as const,
-  base: 10,
-  height: 28,
-  width: 20,
-  spacing: 2.4,
-  /** Each light's radius; the star on top is larger. */
-  size: 0.8,
-  starSize: 1.2,
-  /** Where they lift off: the water just below the tree. */
-  launch: [-80, -4] as const,
-  flySeconds: 7,
+  reflectionSquash: 0.42,
+  /** Letter grid cell for "MERRY CHRISTMAS". */
+  textCell: 1.3,
+  liftSeconds: 7,
+  holdSeconds: 6.5,
+  morphSeconds: 3.6,
+  landSeconds: 5,
+  /** Share of a flight over which the drones set off one after another. */
+  liftStagger: 0.4,
+  morphStagger: 0.25,
 } as const;
 
 /** The Peak Tram: up and down its track, pausing at each end. */

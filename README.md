@@ -18,10 +18,10 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 | Orbit | Left-drag (one-finger drag on touch) |
 | Pan | Right-drag (two-finger drag on touch). It stops before the harbour can leave the screen. |
 | Zoom | Mouse wheel (about 12% a notch), or pinch |
-| Light show | Click or tap the Christmas tree; click again to stop |
+| Light show | Click or tap the Christmas tree: the tree lights up and a drone show flies over the water; click again to stop |
 | Snow | The dim "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
 | Symphony of Lights | The dim "Symphony" button (off until you click it) |
-| Fireworks | The dim "Fireworks" button launches a 28-second show; click again to stop early. Silent unless the music is on |
+| Fireworks | The dim "Fireworks" button launches a 28-second show with a finale; click again to stop early. Silent unless the music is on |
 | Music | The dim "Music" button, bottom right (off until you click it) |
 
 The camera cannot go under the water.
@@ -43,7 +43,7 @@ harbour.ferry()         // where the ferry is and what it is doing
 harbour.ferryCheck()    // sails a whole round trip and checks the hull never touches land
 harbour.boatCheck()     // every boat over 228 s: never on land, over anything built, or near another boat
 harbour.boatList()      // each boat and where it is now
-harbour.richness()      // counts: boats, beams, outlines, firework shells, drones, twinkling lights
+harbour.richness()      // counts: boats, beams, outlines, firework shells, drones, bulbs and pictures in lights
 harbour.live()          // snow, tree show, music and click state
 harbour.harbourInView() // how much of the screen is water, and the camera height
 harbour.limits()        // drives the camera and the pan past every limit and reports where they stopped
@@ -57,9 +57,10 @@ harbour.limits()        // drives the camera and the pan past every limit and re
 - A soft music-box "Silent Night", synthesised in the browser, off until you turn it on.
 - Panning (review 1).
 - Review 2: a cargo ship, a North Point ferry, a junk with red sails and two launches; the Symphony of Lights; fireworks; the Peak Tower and the Peak Tram; the Observation Wheel turning; Christmas lights along both promenades, outlines and a light display by the Wheel; twinkling windows and glowing lamps; Santa's sleigh now and then; drones forming a tree during the tree's light show. On load only the snow is on.
+- Review 3: Christmas lights and pictures in lights (trees, stars, snowflakes, bells, wreaths, gifts, XMAS, NOEL) on many waterfront buildings of both shores; a 256-drone show of a tree, a star, a snowflake, a heart and MERRY CHRISTMAS; bigger fireworks with a three-wave finale; a cruise liner sailing through.
 
 See `.kiro/specs/session-2-live/`.
 
 ## Project notes
 
-Steering and specs for Kiro are in `.kiro/`, in the same layout as tower-defence.
+Steering and specs for Kiro are in `.kiro/`, in the same layout as tower-defence. The scene rules every session follows are also a Kiro skill, `.kiro/skills/victoria-harbour-scene/SKILL.md`.

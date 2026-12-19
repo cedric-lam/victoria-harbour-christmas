@@ -176,6 +176,81 @@ function cargoShip(): BoatModel {
   return finish(shape, glow, L, B, 11, 1.2);
 }
 
+/**
+ * A cruise liner: a long white hull with a dark boot topping, five decks of white superstructure stepping back at
+ * the bow, every deck lined with lit cabin windows, a lit bridge, a dark funnel with a gold band, and a string of
+ * dressing lights from the bow over the mast and funnel to the stern, as liners show in port at night.
+ */
+function cruiseShip(): BoatModel {
+  const L = BOATS.cruise.length;
+  const B = BOATS.cruise.beam;
+  const shape = new Shape();
+  const glow = new VertexBatch();
+  const deckY = 2.4;
+  hull(shape, L, B, 10, 1.6, 0xdfe4ea, 0x1e2a44, deckY);
+  // The boot topping: a dark band at the waterline, just proud of the hull.
+  const plan = hullPlan(L, B, 10, 1.6);
+  shape.add(loftGeometry([ring(plan, -0.55, 0.9), ring(plan, 0.55, 0.945)], false), 0x1a2030);
+  // A row of portholes along the hull.
+  windows(glow, -L / 2 + 3, L / 2 - 11, 1.45, B / 2 - 0.05, 1.1, 0xffd9a0, 0.16, 0.12);
+  const tierH = 1.1;
+  let y = deckY;
+  const decks = 5;
+  for (let t = 0; t < decks; t++) {
+    // Each deck steps back at the bow and a little at the stern; the top two are narrower.
+    const x0 = -L / 2 + 2.5 + t * 0.9;
+    const x1 = L / 2 - 11 - t * 1.6;
+    const w = B * (t < 3 ? 0.9 : t === 3 ? 0.82 : 0.68);
+    const len = x1 - x0;
+    shape.add(prim.block(len, tierH - 0.12, w), 0xe8ecf0, { x: (x0 + x1) / 2, y: y + (tierH - 0.12) / 2 });
+    shape.add(prim.block(len + 0.3, 0.12, w + 0.3), 0x2a3346, { x: (x0 + x1) / 2, y: y + tierH - 0.06 });
+    // Cabin windows: warm, with a few dark cabins and a few cooler white ones.
+    let k = 0;
+    for (let x = x0 + 0.6; x <= x1 - 0.5; x += 0.9) {
+      k++;
+      if ((k * 7 + t * 3) % 11 === 0) continue;
+      const color = (k + t) % 5 === 0 ? 0xfff0d0 : 0xffdc98;
+      for (const side of [1, -1]) {
+        const z = side * (w / 2 + 0.03);
+        glow.quad(v(x - 0.3, y + 0.3, z), v(x + 0.3, y + 0.3, z), v(x + 0.3, y + 0.72, z), v(x - 0.3, y + 0.72, z), color, [0.9, 0.9, 0.9, 0.9]);
+      }
+    }
+    // The front of each deck, lit across; the bridge on the fourth is brighter.
+    const bright = t === 3 ? 0.95 : 0.55;
+    glow.quad(v(x1 + 0.03, y + 0.3, -w * 0.42), v(x1 + 0.03, y + 0.3, w * 0.42), v(x1 + 0.03, y + 0.75, w * 0.42), v(x1 + 0.03, y + 0.75, -w * 0.42), 0xfff0d0, [bright, bright, bright, bright]);
+    y += tierH;
+  }
+  const top = y;
+  // The funnel, aft, dark with a gold band near the top.
+  const fx = -L / 2 + 8;
+  shape.add(prim.block(3.4, 2.6, 2.4), 0x1e2a44, { x: fx, y: top + 1.3 });
+  for (const side of [1, -1]) {
+    const z = side * 1.23;
+    glow.quad(v(fx - 1.7, top + 1.7, z), v(fx + 1.7, top + 1.7, z), v(fx + 1.7, top + 2.1, z), v(fx - 1.7, top + 2.1, z), 0xffc860, [0.7, 0.7, 0.7, 0.7]);
+  }
+  // The mast over the bridge.
+  const mx = L / 2 - 17;
+  shape.add(prim.cyl(0.06, 0.1, 3.2, 4), COLORS.metal, { x: mx, y: top + 1.6 });
+  // Dressing lights: bow to masthead, masthead to funnel, funnel to stern.
+  const line: [THREE.Vector3, THREE.Vector3, number][] = [
+    [v(L / 2, deckY + 0.2, 0), v(mx, top + 3.2, 0), 13],
+    [v(mx, top + 3.2, 0), v(fx, top + 2.7, 0), 10],
+    [v(fx, top + 2.7, 0), v(-L / 2, deckY + 0.3, 0), 7],
+  ];
+  const dress = [0xfff0d0, 0xffc94a, 0xe83a3a, 0x3fd36a];
+  let n = 0;
+  for (const [a, b, steps] of line) {
+    for (let i = 0; i < steps; i++) {
+      const p = a.clone().lerp(b, i / steps);
+      // The string sags a little between its ends.
+      p.y -= Math.sin((Math.PI * i) / steps) * 0.6;
+      glow.gem(p.x, p.y, p.z, 0.14, dress[n++ % dress.length]!);
+    }
+  }
+  navLights(glow, mx + 3, top - 0.6, B * 0.45, mx, top + 3.4);
+  return finish(shape, glow, L, B, 71, 0.85);
+}
+
 /** A larger double-ended ferry: dark blue hull, two white decks with rows of warm windows, a wheelhouse at each end. */
 function largeFerry(): BoatModel {
   const L = BOATS.largeFerry.length;
@@ -293,6 +368,7 @@ function routes(): Record<string, BoatRoute> {
   const R = BOATS.routes;
   return {
     cargo: new PassRoute(R.cargo.waypoints, BOATS.commonPeriod, R.cargo.travelSeconds, R.cargo.offset),
+    cruise: new PassRoute(R.cruise.waypoints, BOATS.commonPeriod, R.cruise.travelSeconds, R.cruise.offset),
     largeFerry: new ShiftedRoute(
       new FerryRoute({
         from: { shore: KOWLOON_SHORE, px: R.largeFerry.hungHom },
@@ -336,6 +412,7 @@ export class Fleet {
       });
     };
     add("Cargo ship", r.cargo!, cargoShip(), false);
+    add("Cruise ship", r.cruise!, cruiseShip(), false);
     add("North Point ferry", r.largeFerry!, largeFerry(), true);
     add("Junk", r.junk!, junk(), false);
     add("Launch (Hung Hom)", r.launchEast!, launch(0xe6eef2, 51), false);

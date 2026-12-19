@@ -1,10 +1,11 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, SIZES, WORLD } from "./config";
+import { CAMERA, COLORS, FESTIVE, SIZES, WORLD } from "./config";
 import type { WindowLight } from "./facade";
 import { placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { addGeneric, classify, type District } from "./buildings";
 import { hash3, type TwinkleBatch } from "./twinkle";
+import type { FestiveBatch, MotifKind } from "./festive-lights";
 import {
   bankOfChina,
   centralPlaza,
@@ -54,6 +55,8 @@ export interface Skyline {
   readonly records: BuildingRecord[];
   /** Lit windows on the harbour side, for the reflections in the water. */
   readonly windowLights: WindowLight[];
+  /** The pictures in lights on the waterfront buildings, one entry each. */
+  readonly festiveMotifs: MotifKind[];
 }
 
 interface Row {
@@ -197,7 +200,14 @@ function insidePlaza(x: number, z: number, size: number): boolean {
   return PLAZA_CLEAR.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + size * 0.5);
 }
 
-export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: number, inland: number) => number, twinkle?: TwinkleBatch): Skyline {
+export function buildSkyline(
+  glow: VertexBatch,
+  rng: Rng,
+  islandGroundAt: (x: number, inland: number) => number,
+  twinkle?: TwinkleBatch,
+  festive?: FestiveBatch,
+): Skyline {
+  const festiveMotifs: MotifKind[] = [];
   const body = new Shape();
   const windowLights: WindowLight[] = [];
   const show: ShowData = { rings: [], beams: [] };
@@ -225,6 +235,9 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     pitchScale: 1,
     twinkle,
     outlineChance: 0,
+    festive,
+    festiveChance: 0,
+    festiveMotifs,
     mirror(light) {
       const p = new THREE.Vector3(light.x, light.y, light.z);
       if (glow.placement) p.applyMatrix4(glow.placement);
@@ -251,6 +264,7 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
 
   buildIslandRows(b);
   b.outlineChance = 0;
+  b.festiveChance = 0;
   buildMidLevels(b, islandGroundAt);
   b.side = "island";
   const peak = buildPeakTower(b, islandGroundAt);
@@ -265,11 +279,12 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
   body.placement = null;
   glow.placement = null;
   b.outlineChance = 0;
+  b.festiveChance = 0;
   buildStreets(glow, islandGroundAt, twinkle);
 
   body.placement = null;
   glow.placement = null;
-  return { body, records: b.records, windowLights, tramTrack: peak.track, show };
+  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs };
 }
 
 /** Rows from this index back use coarser windows. */
@@ -282,6 +297,7 @@ function buildIslandRows(b: Builder): void {
     b.pitchScale = index >= ISLAND_COARSE_FROM ? 1.55 : 1.1;
     // A few buildings on the two rows by the water wear Christmas outlines.
     b.outlineChance = index <= 1 ? 0.1 : 0;
+    b.festiveChance = FESTIVE.islandRowShare[index] ?? 0;
     // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
     let x = -row.reach;
     while (x < row.reach) {
@@ -460,6 +476,7 @@ function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
         if (h < 4) continue;
         b.pitchScale = cz > 110 ? 1.8 : cz > 80 ? 1.5 : 1.2;
         b.outlineChance = fromWater < 28 ? 0.12 : 0;
+        b.festiveChance = fromWater < FESTIVE.kowloonFromWater ? FESTIVE.kowloonShare : 0;
         const kind: BuildingKind = classify(h);
         placeAt(b, cx, cz, b.rng.range(-0.04, 0.04));
         addGeneric(b, w, d, kind, h, district);

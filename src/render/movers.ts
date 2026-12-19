@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA, DRONES, SLEIGH, TRAM, WHEEL } from "./config";
+import { SLEIGH, TRAM, WHEEL } from "./config";
 import type { DynamicLayers, DynamicPart } from "./dynamic-layer";
 import { placementAt, VertexBatch } from "./geometry";
 import { PLACES } from "./shore";
@@ -207,88 +207,6 @@ export class Sleigh {
       const swing = Math.sin(time * 6 + i * 1.3) * 0.5;
       this.t.makeTranslation(at.x, at.y, at.z).multiply(new THREE.Matrix4().makeRotationZ(swing));
       leg.set(this.m.clone().multiply(this.t));
-    });
-  }
-}
-
-// --- Drones --------------------------------------------------------------------------------------
-
-/**
- * Drones that rise from the water off Tsim Sha Tsui and form a Christmas tree in the air over the harbour while
- * the tree's light show is on: a green outline and rows, red and gold baubles, a gold star. They fade back down
- * when the show stops.
- */
-export class Drones {
-  private readonly parts: DynamicPart[] = [];
-  private readonly targets: THREE.Vector3[] = [];
-  private readonly starts: THREE.Vector3[] = [];
-  private level = 0;
-  private on = false;
-  private readonly m = new THREE.Matrix4();
-
-  constructor(layers: DynamicLayers) {
-    const D = DRONES;
-    // The tree's outline in its own plane (x across, y up), then turned to face the default camera.
-    const points: { p: THREE.Vector2; color: number }[] = [];
-    const rows = 6;
-    for (let r = 0; r <= rows; r++) {
-      const y = (r / rows) * D.height;
-      const half = (D.width / 2) * (1 - r / rows);
-      const n = Math.max(1, Math.round((half * 2) / D.spacing));
-      for (let i = 0; i <= n; i++) {
-        const x = n === 0 ? 0 : -half + (2 * half * i) / n;
-        const edge = i === 0 || i === n;
-        const color = edge ? 0x3fd36a : (r + i) % 3 === 0 ? 0xe83a3a : (r + i) % 3 === 1 ? 0xffc94a : 0x3fd36a;
-        if (r > 0 && !edge && (r + i) % 2 === 1) continue;
-        points.push({ p: new THREE.Vector2(x, y), color });
-      }
-    }
-    points.push({ p: new THREE.Vector2(0, D.height + 2), color: 0xffd36e });
-    points.push({ p: new THREE.Vector2(-0.8, -1.2), color: 0xb07a40 }, { p: new THREE.Vector2(0.8, -1.2), color: 0xb07a40 });
-    // The tree faces the default camera, so it reads as a tree from the opening view.
-    const az = (CAMERA.azimuthDeg * Math.PI) / 180;
-    const across = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
-    points.forEach(({ p, color }, i) => {
-      const g = new VertexBatch();
-      const r = color === 0xffd36e ? D.starSize : D.size;
-      g.gem(0, 0, 0, r, color);
-      this.parts.push(layers.glow.add(g.build()));
-      this.targets.push(new THREE.Vector3(D.centre[0], D.base + p.y, D.centre[1]).addScaledVector(across, p.x));
-      // Each drone lifts off from a spot on the water near the Tsim Sha Tsui tip.
-      const a = i * 2.399;
-      this.starts.push(new THREE.Vector3(D.launch[0] + Math.cos(a) * 6, -0.5, D.launch[1] + Math.sin(a) * 4));
-    });
-    for (const p of this.parts) p.hide();
-  }
-
-  get count(): number {
-    return this.parts.length;
-  }
-
-  set(on: boolean): void {
-    this.on = on;
-  }
-
-  get isAnimating(): boolean {
-    return this.on || this.level > 0;
-  }
-
-  update(dt: number, time: number): void {
-    if (!this.isAnimating) return;
-    this.level = this.on ? Math.min(1, this.level + dt / DRONES.flySeconds) : Math.max(0, this.level - dt / DRONES.flySeconds);
-    if (this.level === 0) {
-      for (const p of this.parts) p.hide();
-      return;
-    }
-    this.parts.forEach((part, i) => {
-      // Each drone leaves a little after the one before, so they stream up into place.
-      const delay = (i / this.parts.length) * 0.35;
-      const f = THREE.MathUtils.smoothstep(this.level, delay, delay + 0.65);
-      const p = this.starts[i]!.clone().lerp(this.targets[i]!, f);
-      p.y += Math.sin(time * 1.2 + i) * 0.15 * f;
-      const s = Math.max(0.001, Math.min(1, this.level * 3));
-      this.m.makeScale(s, s, s).setPosition(p);
-      part.set(this.m);
     });
   }
 }
