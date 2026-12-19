@@ -54,6 +54,11 @@ export interface Builder {
   outlineChance: number;
   /** Christmas bulbs on rooflines, corners and pictures in lights on the waterfront buildings. */
   readonly festive?: FestiveBatch;
+  /**
+   * A scrolling light-text band round a tower, between two rings of its outline (in the tower's own coordinates,
+   * the same number of points each), from height `bottom` up. Two IFC and ICC have one.
+   */
+  marquee?(name: string, lo: readonly THREE.Vector3[], hi: readonly THREE.Vector3[], bottom: number, phase: number): void;
   /** Share of the buildings being drawn now that wear Christmas bulbs. */
   festiveChance: number;
   /** The pictures in lights put up so far, for the dev tools. */

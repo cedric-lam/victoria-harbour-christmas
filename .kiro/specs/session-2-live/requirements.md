@@ -1,6 +1,6 @@
 # Session 2: Live scene - Requirements
 
-Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), and review 3 enriched it further (R13 to R16). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
+Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), review 3 enriched it further (R13 to R16), and review 4 made the building lights readable and added scrolling text on two towers (R17, R18). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
 
 ### R1. Snow toggle
 
@@ -93,9 +93,22 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 1. A large lit cruise liner SHALL sail slowly through the harbour from west to east: a white hull with a dark boot topping, five decks of lit cabin windows, a lit bridge, a dark funnel with a gold band, and dressing lights from bow to mast to funnel to stern, with a wake and glints.
 2. It SHALL never touch land or anything built, and keep at least 3 units from every other boat (`harbour.boatCheck()`). Every existing boat and the Star Ferry are unchanged.
 
+### R17. Building lights readable at the default zoom (review 4)
+
+1. The bulbs and the pictures in lights on front-row buildings of both shores SHALL read clearly at the default zoom, not only zoomed in: larger bulbs with a soft glow, and bigger pictures (tree, star, wreath, snowflake, "XMAS", "NOEL"). On narrow faces "XMAS" and "NOEL" may stand one letter above the next.
+2. The colours are unchanged (approved). Nothing strobes; the slow chase and glow stay as they were.
+3. No new draw calls. Triangles stay within the R5 budget.
+
+### R18. Scrolling light text on Two IFC and ICC (review 4)
+
+1. Each of Two IFC and ICC SHALL wear a band of light text wrapping its facade, like the harbour light shows, scrolling smoothly sideways and reading left to right on the side facing the harbour and the default camera.
+2. The messages cycle: "聖誕快樂", "MERRY XMAS", "I ♥ HK", with the heart drawn as a red shape, not an emoji. The two towers show different messages at a time.
+3. Warm gold and warm white lights on a dark glass panel, readable at the default zoom, gentle speed (a character takes about 6 s to cross the front), no strobing: each light fades from one column to the next. Both towers stay recognisable.
+4. The text freezes under reduced motion. No new draw calls: the lights join the building lights' layer.
+
 ### R5. Performance
 
-1. At most about 24 draw calls (review 3 budget). After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
+1. At most about 24 draw calls (review 3 budget). Review 4 adds none: the counts below are unchanged, with 40 more triangles for the marquee panels (117,115 default). After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
 2. Triangles stay under 120,000 (117,075 in the default view after review 3, 118,291 with the Symphony on).
 3. The CPU cost of moving things each frame SHALL be measured and reported. Smoothness on the Surface Laptop 4 is for the user to verify: there is no GPU in the sandbox.
 
@@ -106,6 +119,7 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 3. `harbour.ferryCheck()` returns `ok: true` for a whole round trip.
 4. A real click on the tree starts the show and a second click stops it; a drag that starts on the tree does not.
 5. No audio context exists until the music button is clicked; it plays after, and stops at once.
+9. Review 4: the building pictures read at the default zoom; both towers scroll all three messages (`harbour.richness()` and `harbour.live()` report them); draw calls are unchanged.
 8. Review 3: the building lights show on both shores, the drone show flies all five pictures and lands when the tree show stops, the fireworks run about 28 s and end by themselves, and the cruise ship passes with `harbour.boatCheck()` still `ok: true`.
 7. Review 2: `harbour.boatCheck()` returns `ok: true`. The Symphony and Fireworks buttons start and stop their shows; the fireworks end by themselves and make no sound with the music off. The Wheel turns, the sleigh crosses, the tree click flies the drones. The defaults are calm (R12).
 6. `harbour.proportions()` all PASS, `harbour.landmarks()` offsets 20 px or less, `harbour.framing()` both shores in frame.

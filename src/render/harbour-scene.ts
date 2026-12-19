@@ -21,6 +21,7 @@ import { Fleet } from "./boats";
 import { Sleigh, Tram, Wheel } from "./movers";
 import { DroneShow } from "./drone-show";
 import { buildFestiveLights, FestiveBatch, type FestiveLights } from "./festive-lights";
+import { Marquee } from "./marquee";
 import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
 import { Symphony } from "./symphony";
 import { Fireworks, type FireworkEvent } from "./fireworks";
@@ -49,6 +50,8 @@ export interface HarbourParts {
   readonly twinkle: Twinkle;
   /** Christmas bulbs on the waterfront buildings: rooflines, corners and pictures in lights. One draw call, points. */
   readonly festive: FestiveLights;
+  /** Scrolling light text round Two IFC and ICC, drawn in the festive layer. */
+  readonly marquee: Marquee;
   /** Everything small that moves (boats, the Wheel, the sleigh, the tram), in three shared meshes. */
   readonly dynamic: DynamicLayers;
   readonly fleet: Fleet;
@@ -133,6 +136,7 @@ export class HarbourScene {
     const skyline: Skyline = buildSkyline(glow, rng, hills.islandGroundAt, twinkleBatch, festiveBatch);
     routeTwinklingWindows(null);
     this.festiveMotifs = skyline.festiveMotifs;
+    const marquee = new Marquee(festiveBatch, skyline.marquees);
     const promenade: Promenade = buildPromenade(glow);
     // Christmas strings along both waterfronts, and the light display beside the Wheel.
     kowloonStrings(twinkleBatch, promenade.lamps);
@@ -190,6 +194,7 @@ export class HarbourScene {
     const twinkle = buildTwinkle(twinkleBatch);
     this.disposables.push(twinkle.mesh.geometry, twinkle.material);
     const festive = buildFestiveLights(festiveBatch);
+    marquee.attach(festive.points.geometry.getAttribute("color") as THREE.BufferAttribute);
     this.disposables.push(festive.points.geometry, festive.material);
     for (const layer of [dynamic.body, dynamic.glow, dynamic.water]) {
       layer.finish();
@@ -248,6 +253,7 @@ export class HarbourScene {
       treeShow,
       twinkle,
       festive,
+      marquee,
       dynamic,
       fleet,
       wheel,
@@ -344,6 +350,7 @@ export class HarbourScene {
     if (this.ambientMotion) this.ambientTime += dt;
     p.twinkle.update(this.ambientTime);
     p.festive.update(this.ambientTime);
+    p.marquee.update(this.ambientTime);
     p.wheel.update(this.time);
     p.sleigh.update(this.time);
     p.tram.update(this.time);

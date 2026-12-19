@@ -1,11 +1,13 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, FESTIVE, SIZES, WORLD } from "./config";
+import { CAMERA, COLORS, FESTIVE, MARQUEE, SIZES, WORLD } from "./config";
 import type { WindowLight } from "./facade";
-import { placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
+import { loftGeometry, placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { addGeneric, classify, type District } from "./buildings";
 import { hash3, type TwinkleBatch } from "./twinkle";
 import type { FestiveBatch, MotifKind } from "./festive-lights";
+import type { MarqueeBand } from "./marquee";
+import { MARQUEE_ROWS } from "./marquee-font";
 import {
   bankOfChina,
   centralPlaza,
@@ -57,6 +59,8 @@ export interface Skyline {
   readonly windowLights: WindowLight[];
   /** The pictures in lights on the waterfront buildings, one entry each. */
   readonly festiveMotifs: MotifKind[];
+  /** The scrolling light-text bands on Two IFC and ICC. */
+  readonly marquees: MarqueeBand[];
 }
 
 interface Row {
@@ -208,6 +212,7 @@ export function buildSkyline(
   festive?: FestiveBatch,
 ): Skyline {
   const festiveMotifs: MotifKind[] = [];
+  const marquees: MarqueeBand[] = [];
   const body = new Shape();
   const windowLights: WindowLight[] = [];
   const show: ShowData = { rings: [], beams: [] };
@@ -238,6 +243,34 @@ export function buildSkyline(
     festive,
     festiveChance: 0,
     festiveMotifs,
+    marquee(name, lo, hi, bottom, phase) {
+      // One outline per LED row, top row first: the text rows and a frame row above and below them.
+      const m = glow.placement;
+      const R = MARQUEE_ROWS + 2;
+      const rows = Array.from({ length: R }, (_, r) => {
+        const y = bottom + (R - 1 - r) * MARQUEE.cell;
+        return lo.map((p, i) => {
+          const q = hi[i]!;
+          const t = Math.min(1, Math.max(0, (y - p.y) / Math.max(1e-6, q.y - p.y)));
+          const w = p.clone().lerp(q, t);
+          return m ? w.applyMatrix4(m) : w;
+        });
+      });
+      marquees.push({ name, rows, phase });
+      // The dark panel behind the LEDs, from half a row below the band to half a row above it, in the tower's own
+      // coordinates (the body's placement moves it), pushed out from the facade.
+      const ringAtY = (y: number): THREE.Vector3[] => {
+        const r = lo.map((p, i) => {
+          const q = hi[i]!;
+          return p.clone().lerp(q, Math.min(1, Math.max(0, (y - p.y) / Math.max(1e-6, q.y - p.y))));
+        });
+        const c = r.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / r.length);
+        return r.map((p) => p.clone().add(p.clone().sub(c).setY(0).normalize().multiplyScalar(MARQUEE.backingOut)));
+      };
+      const y0 = bottom - MARQUEE.cell * 0.6;
+      const y1 = bottom + (R - 1) * MARQUEE.cell + MARQUEE.cell * 0.6;
+      body.add(loftGeometry([ringAtY(y0), ringAtY(y1)], false), MARQUEE.backing);
+    },
     mirror(light) {
       const p = new THREE.Vector3(light.x, light.y, light.z);
       if (glow.placement) p.applyMatrix4(glow.placement);
@@ -284,7 +317,7 @@ export function buildSkyline(
 
   body.placement = null;
   glow.placement = null;
-  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs };
+  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs, marquees };
 }
 
 /** Rows from this index back use coarser windows. */

@@ -227,26 +227,64 @@ export const FESTIVE = {
   kowloonFromWater: 36,
   kowloonShare: 0.5,
   minHeight: 7,
-  roofSpacing: 0.8,
-  roofBulb: 0.3,
-  dropSpacing: 1.0,
-  dropBulb: 0.26,
+  roofSpacing: 1.0,
+  roofBulb: 0.46,
+  dropSpacing: 1.2,
+  dropBulb: 0.38,
   /** Share of the decorated buildings with strings down their front corners, and with a picture on the front. */
   cornerShare: 0.4,
-  motifShare: 0.75,
+  motifShare: 0.85,
   /** A picture's grid cell, smallest and largest, in world units; it takes at most this share of the face's height. */
-  motifCell: [0.36, 1.0] as const,
-  motifShareOfFace: 0.7,
-  motifMargin: 0.9,
+  motifCell: [0.75, 1.5] as const,
+  motifShareOfFace: 0.8,
+  motifMargin: 0.5,
   /** A picture's bulb radius, as a share of its cell. */
-  motifBulb: 0.44,
+  motifBulb: 0.5,
   /** How often each picture is chosen, among those that fit the face. */
-  motifWeights: { tree: 3, star: 2, snowflake: 2, wreath: 1.5, bell: 1, gift: 1, xmas: 1.5, noel: 1 } as Record<string, number>,
+  motifWeights: { tree: 3, star: 2.5, wreath: 2, xmas: 2, noel: 1.6, xmasTall: 2, noelTall: 1.6, snowflake: 1.5, bell: 0.3, gift: 0.3 } as Record<string, number>,
+  /**
+   * Each bulb's soft glow is drawn this many times its radius across, and never smaller than `minPixels`, so the
+   * pictures read at the default zoom.
+   */
+  halo: 1.7,
+  minPixels: 3,
   /** How far in front of the wall the bulbs hang. */
   standOff: 0.16,
   /** Slow: a chase wave takes about 5 s to pass, a picture's glow about 7 s. */
   chaseRate: 1.2,
   motifRate: 0.9,
+} as const;
+
+/**
+ * The scrolling light text round Two IFC and ICC (review 4): 14 rows of text between a dim frame row above and
+ * below, 0.86 units a row, so a character is about 12 units tall, about 36 pixels at the default zoom.
+ */
+export const MARQUEE = {
+  messages: [
+    { text: "聖誕快樂", color: 0xffc94a },
+    { text: "MERRY XMAS", color: 0xfff0d0 },
+    { text: "I ♥ HK", color: 0xffc94a },
+  ] as readonly { text: string; color: number }[],
+  heartColor: 0xe83a3a,
+  gapColumns: 16,
+  /** LED pitch in world units, and each LED's radius as a share of it (0.5: neighbours just touch). */
+  cell: 0.86,
+  ledSize: 0.5,
+  standOff: 0.22,
+  /** A dark glass panel behind the text, just proud of the facade, so gold LEDs read against the white towers. */
+  backing: 0x121826,
+  backingOut: 0.1,
+  /** Columns a second: a character takes about 6 s to cross the front of a tower. Gentle. */
+  speed: 4.2,
+  brightness: 0.9,
+  /** The unlit LEDs glow faintly, so the band reads as a band. */
+  unlit: 0.06,
+  unlitColor: 0xffd9a0,
+  frame: 0.32,
+  frameColor: 0xffc94a,
+  /** Where the bottom row of each band is, and how far into the loop each starts. */
+  twoIfc: { bottom: 38.5, phase: 0 },
+  icc: { bottom: 43, phase: 24 },
 } as const;
 
 /**

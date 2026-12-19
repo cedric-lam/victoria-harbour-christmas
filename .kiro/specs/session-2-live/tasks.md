@@ -43,6 +43,13 @@
   - [x] 9.4 Cruise liner on its own lane, timetable chosen with `harbour.passTimetables()` (at least 3.4 units from every boat)
   - [x] 9.5 Real input: defaults, tree click flies all five pictures, second click lands them, fireworks auto-off and silent, boat check, drags and wheel toggle nothing
   - _Requirements: R13, R14, R15, R16_
+- [x] 10. Readable lights and scrolling text (review 4)
+  - [x] 10.1 Building lights: larger bulbs with a glow, bigger and slimmer pictures, stacked XMAS and NOEL, new weights; colours unchanged
+  - [x] 10.2 `marquee-font.ts`: hand-drawn 聖誕快樂, Latin font, heart shape; `marquee.ts`: the scrolling loop, smooth crossfade, both towers
+  - [x] 10.3 `building-kit.ts` hook, Two IFC and ICC bands, dark glass panel, LEDs in the building lights' layer (no new draw call)
+  - [x] 10.4 Skill file palette wording amended (no visual change)
+  - [x] 10.5 Real input: defaults, all three messages seen on both towers, boat check, drags and wheel toggle nothing, reduced motion freezes the text; draw calls unchanged
+  - _Requirements: R17, R18_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

@@ -58,6 +58,7 @@ harbour.limits()        // drives the camera and the pan past every limit and re
 - Panning (review 1).
 - Review 2: a cargo ship, a North Point ferry, a junk with red sails and two launches; the Symphony of Lights; fireworks; the Peak Tower and the Peak Tram; the Observation Wheel turning; Christmas lights along both promenades, outlines and a light display by the Wheel; twinkling windows and glowing lamps; Santa's sleigh now and then; drones forming a tree during the tree's light show. On load only the snow is on.
 - Review 3: Christmas lights and pictures in lights (trees, stars, snowflakes, bells, wreaths, gifts, XMAS, NOEL) on many waterfront buildings of both shores; a 256-drone show of a tree, a star, a snowflake, a heart and MERRY CHRISTMAS; bigger fireworks with a three-wave finale; a cruise liner sailing through.
+- Review 4: the building lights and pictures are larger and glow, so they read at the default zoom; Two IFC and ICC wear scrolling light text, cycling 聖誕快樂, MERRY XMAS and I ♥ HK.
 
 See `.kiro/specs/session-2-live/`.
 

@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { FESTIVE } from "./config";
 
+/** The glow round each bulb, and the smallest a bulb is drawn, from the config, for the shader. */
+const HALO = FESTIVE.halo.toFixed(2);
+const MIN_PX = FESTIVE.minPixels.toFixed(2);
+
 /**
  * Christmas lights on the waterfront buildings of both shores: bulbs along rooflines and down corners, and
  * pictures in lights on the faces that look at the harbour (a tree, a star, a snowflake, a bell, a wreath, a
@@ -20,6 +24,8 @@ export const FestiveMode = {
   chase: 3,
   /** A picture: steady, with a slow glow passing over it from bottom to top. `extra` is the bulb's height in the picture. */
   glow: 4,
+  /** An LED in a scrolling text band: steady, its colour set from the CPU, drawn crisp with little glow. */
+  led: 5,
 } as const;
 export type FestiveMode = (typeof FestiveMode)[keyof typeof FestiveMode];
 
@@ -30,6 +36,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 aParams; // phase, rate, mode, extra
   attribute float aSize;  // radius in world units
   varying vec3 vColor;
+  varying float vHalo;
   void main() {
     float phase = aParams.x;
     float rate = aParams.y;
@@ -41,7 +48,7 @@ const vertexShader = /* glsl */ `
     } else if (mode > 2.5 && mode < 3.5) {
       float wave = 0.5 + 0.5 * sin(extra * 0.55 - uTime * rate + phase);
       b = 0.4 + 0.6 * wave * wave;
-    } else if (mode > 3.5) {
+    } else if (mode > 3.5 && mode < 4.5) {
       float wave = 0.5 + 0.5 * sin(extra * 0.9 - uTime * rate + phase);
       b = 0.72 + 0.28 * wave;
     }
@@ -50,16 +57,19 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     // Pixels per world unit, for the orthographic camera: the projection's y scale times half the viewport.
     float pxPerUnit = projectionMatrix[1][1] * 0.5 * uViewportHeight;
-    gl_PointSize = clamp(aSize * 2.0 * pxPerUnit, 2.2, 18.0);
+    vHalo = mode > 4.5 ? 1.2 : ${HALO};
+    gl_PointSize = clamp(aSize * 2.0 * vHalo * pxPerUnit, ${MIN_PX}, 32.0);
   }
 `;
 
 const fragmentShader = /* glsl */ `
   varying vec3 vColor;
+  varying float vHalo;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
-    // A bright core with a soft rim, so a bulb reads as a point of light, not a disc.
-    float a = smoothstep(1.0, 0.25, d) * 0.9 + smoothstep(0.45, 0.0, d) * 0.6;
+    // A bright core the size of the bulb, inside a soft glow, so a bulb reads as a point of light, not a disc.
+    float core = 1.0 / vHalo;
+    float a = smoothstep(core, core * 0.45, d) * 1.05 + pow(max(0.0, 1.0 - d), 2.2) * 0.42;
     if (a <= 0.01) discard;
     gl_FragColor = vec4(vColor * a, 1.0);
   }
@@ -138,7 +148,7 @@ export function buildFestiveLights(batch: FestiveBatch): FestiveLights {
 
 // --- Pictures in lights ------------------------------------------------------------------------
 
-export type MotifKind = "tree" | "star" | "snowflake" | "bell" | "wreath" | "gift" | "xmas" | "noel";
+export type MotifKind = "tree" | "star" | "snowflake" | "bell" | "wreath" | "gift" | "xmas" | "noel" | "xmasTall" | "noelTall";
 
 /** A picture as bulbs on a grid: x across from the middle, y up from the bottom, in grid cells. */
 export interface Motif {
@@ -173,6 +183,18 @@ function word(text: string, colors: readonly number[]): Motif {
   return { width, height: 5, bulbs };
 }
 
+/** A word with its letters stacked one above another, as on Hong Kong's upright shop signs: for tall, narrow faces. */
+function stackedWord(text: string, colors: readonly number[]): Motif {
+  const bulbs: { x: number; y: number; color: number }[] = [];
+  const n = text.length;
+  [...text].forEach((ch, i) => {
+    FONT[ch]!.forEach((row, r) => {
+      for (let c = 0; c < 3; c++) if (row[c] === "X") bulbs.push({ x: c - 1, y: (n - 1 - i) * 6 + 4 - r, color: colors[i % colors.length]! });
+    });
+  });
+  return { width: 3, height: n * 6 - 1, bulbs };
+}
+
 function ringOf(n: number, r: number, cy: number, color: (i: number) => number, cx = 0): { x: number; y: number; color: number }[] {
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
@@ -184,7 +206,7 @@ function ringOf(n: number, r: number, cy: number, color: (i: number) => number, 
 export const MOTIFS: Record<MotifKind, Motif> = {
   tree: (() => {
     const bulbs: { x: number; y: number; color: number; big?: boolean }[] = [];
-    const rows = 8;
+    const rows = 7;
     for (let r = 0; r < rows; r++) {
       const y = 1.5 + (rows - 1 - r);
       const half = (r + 1) * 0.5;
@@ -198,14 +220,14 @@ export const MOTIFS: Record<MotifKind, Motif> = {
     }
     bulbs.push({ x: 0, y: rows + 1.6, color: C.gold, big: true });
     bulbs.push({ x: 0, y: 0.5, color: C.amber }, { x: 0, y: -0.4, color: C.amber });
-    return { width: 9, height: rows + 3, bulbs };
+    return { width: 7.4, height: rows + 3, bulbs };
   })(),
   star: (() => {
     const pts: [number, number][] = [];
     for (let k = 0; k < 10; k++) {
       const a = Math.PI / 2 + (k * Math.PI) / 5;
-      const r = k % 2 === 0 ? 4.6 : 1.9;
-      pts.push([Math.cos(a) * r, Math.sin(a) * r + 4.6]);
+      const r = k % 2 === 0 ? 3.8 : 1.6;
+      pts.push([Math.cos(a) * r, Math.sin(a) * r + 3.8]);
     }
     const bulbs: { x: number; y: number; color: number; big?: boolean }[] = [];
     for (let k = 0; k < 10; k++) {
@@ -214,8 +236,8 @@ export const MOTIFS: Record<MotifKind, Motif> = {
       const steps = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 0.95));
       for (let s = 0; s < steps; s++) bulbs.push({ x: ax + ((bx - ax) * s) / steps, y: ay + ((by - ay) * s) / steps, color: C.gold });
     }
-    bulbs.push({ x: 0, y: 4.6, color: C.white, big: true });
-    return { width: 9.4, height: 9.2, bulbs };
+    bulbs.push({ x: 0, y: 3.8, color: C.white, big: true });
+    return { width: 7.6, height: 7.6, bulbs };
   })(),
   snowflake: (() => {
     const bulbs: { x: number; y: number; color: number; big?: boolean }[] = [{ x: 0, y: 4.5, color: C.white, big: true }];
@@ -245,12 +267,12 @@ export const MOTIFS: Record<MotifKind, Motif> = {
   })(),
   wreath: (() => {
     const bulbs = [
-      ...ringOf(16, 3.6, 4.4, (i) => (i % 4 === 0 ? C.red : C.green)),
-      ...ringOf(10, 2.4, 4.4, (i) => (i % 3 === 0 ? C.gold : C.green)),
+      ...ringOf(14, 3.0, 3.9, (i) => (i % 4 === 0 ? C.red : C.green)),
+      ...ringOf(8, 1.9, 3.9, (i) => (i % 3 === 0 ? C.gold : C.green)),
     ];
     // A red bow at the bottom.
     bulbs.push({ x: -0.8, y: 0.4, color: C.red }, { x: 0.8, y: 0.4, color: C.red }, { x: 0, y: 0.8, color: C.red });
-    return { width: 8, height: 8.8, bulbs };
+    return { width: 7, height: 7.6, bulbs };
   })(),
   gift: (() => {
     const bulbs: { x: number; y: number; color: number; big?: boolean }[] = [];
@@ -264,4 +286,6 @@ export const MOTIFS: Record<MotifKind, Motif> = {
   })(),
   xmas: word("XMAS", [C.red, C.gold, C.green, C.gold]),
   noel: word("NOEL", [C.gold, C.red, C.gold, C.green]),
+  xmasTall: stackedWord("XMAS", [C.red, C.gold, C.green, C.gold]),
+  noelTall: stackedWord("NOEL", [C.gold, C.red, C.gold, C.green]),
 };

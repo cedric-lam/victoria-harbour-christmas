@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Builder, BuildingRecord } from "./building-kit";
-import { COLORS, SIZES, WHEEL } from "./config";
+import { COLORS, MARQUEE, SIZES, WHEEL } from "./config";
 import { addFaceGlow, addFacadeWindows, loftFaces, randomStyle, type Face } from "./facade";
 import { chamferedSquare, loftGeometry, polygonOutline, prim, ring, stripGeometry } from "./geometry";
 import { litEdge } from "./outline";
@@ -181,6 +181,8 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
     litEdge(b.glow, v(x + base.x, 72, z + base.y), v(x + tip.x, tipY, z + tip.y), 0.3, GOLD, 1);
   });
   mirrorColumn(b, x, z + 5.6, [20, 34, 48, 62], WHITE);
+  // The scrolling light text, on the long tapering shaft below the setbacks.
+  b.marquee?.("Two IFC", rings[0]!, rings[1]!, MARQUEE.twoIfc.bottom, MARQUEE.twoIfc.phase);
   b.show?.beam(v(x, top - 4, z));
   b.show?.beam(v(x, 74, z), true);
   b.mirror({ x, y: 74, z: z + 3.5, width: 1.6, color: GOLD, strength: 1.1, always: true });
@@ -424,6 +426,8 @@ export function icc(b: Builder, x: number, z: number): BuildingRecord {
       if (face.bl.distanceTo(face.br) > 3) faceStripes(b, face, k < 2 ? 4 : 3, 0.15, 0xe8f0ff, 0.85);
     });
   }
+  // The scrolling light text, on the shaft below the crown.
+  b.marquee?.("ICC", rings[1]!, rings[2]!, MARQUEE.icc.bottom, MARQUEE.icc.phase);
   // Light up the four notches, and round the sail.
   const notches = [2, 5, 8, 11].map((i) => i);
   for (const i of notches) litEdge(b.glow, rings[1]![i]!, rings[3]![i]!, 0.22, 0xe8f0ff, 0.9);

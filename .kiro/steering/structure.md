@@ -34,6 +34,8 @@ src/
     twinkle.ts       One shader mesh for every light that changes on its own: twinkling windows, hill lights, strings, outlines, lamp pools
     decorations.ts   Promenade light strings, the Central waterfront light display
     festive-lights.ts Christmas bulbs on waterfront buildings: rooflines, corner strings, pictures in lights; one Points mesh
+    marquee.ts       The scrolling light text round Two IFC and ICC: lights in the festive layer, colours written each frame
+    marquee-font.ts  The marquee's bitmap font: hand-drawn 聖誕快樂, a 5 by 7 Latin font doubled, the heart shape
     drone-show.ts    The drone show: 256 drones flying five pictures, with reflections; one Points mesh
     symphony.ts      Symphony of Lights: lasers, searchlights and colour-changing outlines, off until asked
     fireworks.ts     Fireworks over the harbour: shells, bursts, sparks, reflections, off until asked

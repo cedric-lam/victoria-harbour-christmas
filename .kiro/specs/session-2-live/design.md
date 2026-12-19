@@ -118,6 +118,22 @@ One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 
 
 46 long, 7.6 beam. Lane: west to east, from the western approach south of the cargo lane past Central, between the cargo lane and Tsim Sha Tsui, south of the Hung Hom launch's loop and out towards Lei Yue Mun. Travel 212 s, offset 27 s in the 228 s common period, chosen with `harbour.passTimetables()` and `harbour.passConflicts()`: closest approach 3.49 units (to the cargo ship). About 1,400 triangles in the moving layers, no new draw calls.
 
+## Review 4: readable lights and scrolling text
+
+### Building lights (`festive-lights.ts`, `FESTIVE`)
+
+- Bulbs are larger: roofline 0.46 every 1.0, corner strings 0.38 every 1.2. Each is drawn as a soft glow 1.7 times its diameter (`halo`), at least 3 px and at most 32 px, so a bulb reads at the default zoom.
+- Pictures are bigger: cell 0.75 to 1.5 units, up to 80% of the face's height, margin 0.5, bulbs half the cell, on 85% of decorated buildings when one fits. The tree (7 rows), star and wreath were slimmed so they fit more faces; "XMAS" and "NOEL" also come stacked one letter above the next (`stackedWord`) for narrow faces.
+- Weights: tree 3, star 2.5, wreath 2, XMAS 2, stacked XMAS 2, NOEL 1.6, stacked NOEL 1.6, snowflake 1.5, bell and gift 0.3 (gifts were crowding the rest out).
+- Bigger pictures need bigger faces, so there are fewer of them: 65 pictures (from 102) and 7,321 bulbs (from 9,990), each far easier to read. Colours unchanged.
+
+### Marquee (`marquee.ts`, `marquee-font.ts`, `MARQUEE`)
+
+- Text is a bitmap 14 rows tall: hand-drawn 13 by 14 characters for 聖誕快樂 (no font files are shipped and system fonts differ between machines), a 5 by 7 Latin font doubled, and a 12 by 14 heart. `messageColumns` turns the messages into one loop of columns with 16 blank columns between messages (68.8 s round).
+- `building-kit.ts` has an optional `marquee(name, lo, hi, bottom, phase)` hook. `landmarks.ts` calls it for Two IFC (between its first two rings, bottom 38.5) and ICC (between its second and third rings, bottom 43, 24 s into the loop so the towers differ). `skyline.ts` places LEDs at 0.86-unit pitch round the facade's outline, 0.22 in front of it, with a dim gold frame row above and below, and adds a dark glass loft (`0x121826`, 0.1 proud) behind the band to the skyline body: 40 triangles, no draw call.
+- The 1,472 LEDs are appended to the building lights' `Points` layer, drawn crisp (`led` mode, halo 1.2). Each frame `Marquee.update(ambientTime)` writes their colours only, through `addUpdateRange`. A light's brightness crossfades between the column it shows now and the next, so the text glides instead of stepping. Unlit LEDs glow at 6% so the band reads as a band. About 0.02 ms a frame on the CPU in the headless browser.
+- The band wraps the whole tower; its seam is at the back, so the text reads left to right on the camera side. Under reduced motion `ambientTime` stands still, and so does the text.
+
 ## HUD
 
 The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
@@ -126,6 +142,11 @@ The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`
 
 | State | Calls | Triangles |
 | --- | --- | --- |
+| Default view (review 4) | 21 | 117,115 |
+| Symphony on (review 4) | 22 | 118,331 |
+| Fireworks running (review 4) | 22 | 117,115 |
+| Tree show and drones (review 4) | 24 | 117,117 |
+| Tree show, Symphony and fireworks together (review 4) | 26 | 118,333 |
 | Default view (review 3) | 21 | 117,075 |
 | Symphony on (review 3) | 22 | 118,291 |
 | Fireworks running (review 3) | 22 | 117,075 |
