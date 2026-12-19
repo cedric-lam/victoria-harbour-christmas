@@ -1,0 +1,64 @@
+# Session 2: Live scene - Tasks
+
+- [x] 0. Gate: PR #1 merged into `main` (merge commit 8bee197); `main` is identical to the accepted Session 1 head (3fb7e85); branch `feat/session-2-live` from `main`
+- [x] 1. Frame loop: `dt`, `HarbourScene.update`, draw while moving
+  - _Requirements: R5_
+- [x] 2. Snow
+  - [x] 2.1 `snow.ts`: one `Points` draw call, shader motion
+  - [x] 2.2 HUD button, on by default, off for reduced motion
+  - _Requirements: R1_
+- [x] 3. Ferry
+  - [x] 3.1 `ferry-route.ts`: berths, curve, arc-length table, eased timetable
+  - [x] 3.2 `ferry.ts`: `setPose`, glints that turn with the hull, wake
+  - [x] 3.3 `harbour.ferryCheck()`: whole round trip against shores and built triangles
+  - _Requirements: R2_
+- [x] 4. Tree light show
+  - [x] 4.1 `tree-show.ts`: four patterns, glow, sparkles, fade, exact restore
+  - [x] 4.2 `ui/tree-click.ts` and `hitsTree`: click without drag, generous hit area, pointer cursor
+  - _Requirements: R3_
+- [x] 5. Music
+  - [x] 5.1 `audio/music-box.ts`: music-box Silent Night, look-ahead scheduler, instant mute
+  - [x] 5.2 HUD button, off by default, no audio context until clicked
+  - _Requirements: R4_
+- [x] 7. Camera panning (review 1)
+  - [x] 7.1 Zoom- and angle-aware pan limits that keep the harbour on screen; orbit centre on the ground; camera above the water
+  - [x] 7.2 Hint text mentions pan; README controls table
+  - [x] 7.3 Real input: right-drag pans, left-drag orbits, wheel zooms, two-finger touch drag pans, pan stops at the limits (harbour still on screen), tree click works and no drag misfires
+  - _Requirements: R6_
+- [x] 8. A rich, live scene (review 2)
+  - [x] 8.1 `dynamic-layer.ts`: moving things drawn as three shared meshes (lit bodies, glow, light on the water)
+  - [x] 8.2 `boat-routes.ts`, `boats.ts`: cargo ship, North Point ferry, junk with red sails, two launches; `boat-check.ts` and `harbour.boatCheck()`
+  - [x] 8.3 `symphony.ts`: lasers, searchlights, colour-changing outlines; HUD button, off by default
+  - [x] 8.4 `fireworks.ts`: shells, bursts, sparks, finale, reflections; HUD button, off by default; sounds only with music on
+  - [x] 8.5 `peak-tower.ts`: the Peak Tower and the Peak Tram track, with a moving car
+  - [x] 8.6 `movers.ts`: the turning Wheel, the sleigh, the drones, the tram
+  - [x] 8.7 `twinkle.ts`, `decorations.ts`: twinkling windows, lamp glow pools, hill lights, promenade strings, Christmas outlines, the Central waterfront light display
+  - [x] 8.8 Reduced motion freezes the twinkling and grounds the sleigh
+  - [x] 8.9 Real input: buttons, tree click with drones, drags and wheel toggle nothing, audio silent until music, boat check, Wheel and sleigh movement
+  - _Requirements: R7, R8, R9, R10, R11, R12_
+- [x] 9. Further enrichment (review 3)
+  - [x] 9.1 `festive-lights.ts`: one Points layer of bulbs sized in world units; rooflines, corner strings and pictures in lights on front-row buildings of both shores (`buildings.ts` records each style's front face and roof)
+  - [x] 9.2 `drone-show.ts`: 256 drones, five pictures, matched morphs worked out at load, reflections; replaces the 32-drone tree
+  - [x] 9.3 Fireworks: volleys, wider bursts and spread, three-wave finale, about 28 s; firework sounds limited in a volley
+  - [x] 9.4 Cruise liner on its own lane, timetable chosen with `harbour.passTimetables()` (at least 3.4 units from every boat)
+  - [x] 9.5 Real input: defaults, tree click flies all five pictures, second click lands them, fireworks auto-off and silent, boat check, drags and wheel toggle nothing
+  - _Requirements: R13, R14, R15, R16_
+- [x] 10. Readable lights and scrolling text (review 4)
+  - [x] 10.1 Building lights: larger bulbs with a glow, bigger and slimmer pictures, stacked XMAS and NOEL, new weights; colours unchanged
+  - [x] 10.2 `marquee-font.ts`: hand-drawn 聖誕快樂, Latin font, heart shape; `marquee.ts`: the scrolling loop, smooth crossfade, both towers
+  - [x] 10.3 `building-kit.ts` hook, Two IFC and ICC bands, dark glass panel, LEDs in the building lights' layer (no new draw call)
+  - [x] 10.4 Skill file palette wording amended (no visual change)
+  - [x] 10.5 Real input: defaults, all three messages seen on both towers, boat check, drags and wheel toggle nothing, reduced motion freezes the text; draw calls unchanged
+  - _Requirements: R17, R18_
+- [x] 11. Vertical text, tower fireworks, Island landmarks (review 5)
+  - [x] 11.1 Text stacked down the front of ICC and Two IFC in LED strips on dark glass; backing panel removed; pages hold then scroll up
+  - [x] 11.2 Two IFC crown glow; fan fireworks from its crown and sides; Wan Chai rooftop fans
+  - [x] 11.3 Central Plaza restyled; Convention and Exhibition Centre; The Center with colour-changing neon
+  - [x] 11.4 City unchanged apart from the new plots (`ghostBuilding`), checked building by building
+  - [x] 11.5 Real input: defaults, all messages on both towers, fireworks with fans, boat check, proportions, landmarks, framing, `?map`
+  - _Requirements: R19, R20, R21, R22_
+- [x] 6. Verify
+  - [x] 6.1 `npm run build` passes; dev tools not in the bundle
+  - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom
+  - [ ] 6.3 User checks smoothness, look and sound on the Surface Laptop 4 (cannot be done in the sandbox)
+  - _Requirements: Acceptance test_

@@ -3,7 +3,10 @@ import { COLORS, SIZES } from "./config";
 import { addFaceGlow, addFacadeWindows, boxFaces, loftFaces, randomStyle, type Face, type WindowStyle } from "./facade";
 import { chamferedSquare, gableGeometry, loftGeometry, prim, ring } from "./geometry";
 import type { Builder, BuildingKind } from "./building-kit";
-import { litEdge } from "./outline";
+import { edgeCorners, litEdge } from "./outline";
+import { hash3, TwinkleMode } from "./twinkle";
+import { FestiveMode, MOTIFS, type MotifKind } from "./festive-lights";
+import { FESTIVE } from "./config";
 import type { Rng } from "./rng";
 
 /**
@@ -183,12 +186,32 @@ function crown(b: Builder, x: number, z: number, w: number, d: number, y: number
 
 // --- The building types ----------------------------------------------------------------------
 
+/**
+ * Where the building just drawn can carry Christmas lights, in its own coordinates: its front face (the one that
+ * looks at the harbour on the Island and at the camera in Kowloon) and the outline of its top roof. Each building
+ * type sets it as it draws, because only it knows its setbacks and tiers.
+ */
+interface LightSurfaces {
+  /** Half-widths at the bottom and top of the front face, its z at the bottom and top (it leans back on a tapering tower), and the heights it runs between. */
+  front: { hw: number; hwTop: number; z: number; zTop: number; y0: number; y1: number } | null;
+  roof: { plan: [number, number][]; cz: number; y: number };
+}
+
+let surfaces: LightSurfaces | null = null;
+
+const rect = (hw: number, hd: number): [number, number][] => [[hw, hd], [hw, -hd], [-hw, -hd], [-hw, hd]];
+
+function flatFront(hw: number, z: number, y0: number, y1: number): LightSurfaces["front"] {
+  return y1 - y0 > 2 ? { hw, hwTop: hw, z, zTop: z, y0, y1 } : null;
+}
+
 /** A plain block. */
 function slab(b: Builder, w: number, d: number, h: number): number {
   b.body.add(prim.block(w, h, d), tone(b.rng), { y: h / 2 });
   const faces = boxFaces(0, 0, 0.8, h - 0.4, w / 2, d / 2);
   if (h >= 14) curtain(b, faces, 0.3);
   lightWindows(b, faces);
+  surfaces = { front: flatFront(w / 2, d / 2, 0.8, h - 0.4), roof: { plan: rect(w / 2, d / 2), cz: 0, y: h } };
   return h;
 }
 
@@ -203,9 +226,13 @@ function setback(b: Builder, w: number, d: number, h: number): number {
   let tw = w;
   let td = d;
   let cz = 0;
+  let front: LightSurfaces["front"] = null;
+  let roof: LightSurfaces["roof"] = { plan: rect(w / 2, d / 2), cz: 0, y: h };
   for (let i = 0; i < tiers; i++) {
     const last = i === tiers - 1;
     const th = last ? h - y : h * (i === 0 ? b.rng.range(0.5, 0.68) : 0.22);
+    if (i === 0) front = flatFront(tw / 2, td / 2, 0.8, th - 0.3);
+    if (last) roof = { plan: rect(tw / 2, td / 2), cz, y: y + th };
     b.body.add(prim.block(tw, th, td), color, { y: y + th / 2, z: cz });
     if (!last) b.body.add(prim.block(tw + 0.25, 0.35, td + 0.25), COLORS.buildingTop, { y: y + th + 0.17, z: cz });
     lightWindows(b, boxFaces(0, cz, y + (i === 0 ? 0.8 : 0.3), y + th - 0.3, tw / 2, td / 2), style);
@@ -216,6 +243,7 @@ function setback(b: Builder, w: number, d: number, h: number): number {
     tw *= backOnly ? 1 : shrink;
     td = nd;
   }
+  surfaces = { front, roof };
   return y;
 }
 
@@ -234,6 +262,7 @@ function podium(b: Builder, w: number, d: number, h: number): number {
   const faces = boxFaces(0, tz, ph + 0.4, h - 0.3, tw / 2, td / 2);
   if (h >= 20) curtain(b, faces, 0.25);
   lightWindows(b, faces, style);
+  surfaces = { front: flatFront(tw / 2, tz + td / 2, ph + 0.4, h - 0.3), roof: { plan: rect(tw / 2, td / 2), cz: tz, y: h } };
   return h;
 }
 
@@ -244,6 +273,8 @@ function gabled(b: Builder, w: number, d: number, h: number): number {
   b.body.add(prim.block(w, bodyH, d), tone(b.rng), { y: bodyH / 2 });
   b.body.add(gableGeometry(w + 0.4, roofH, d + 0.4), COLORS.roofMetal, { y: bodyH });
   lightWindows(b, boxFaces(0, 0, 0.8, bodyH - 0.3, w / 2, d / 2));
+  // The lights run along the eaves.
+  surfaces = { front: flatFront(w / 2, d / 2, 0.8, bodyH - 0.3), roof: { plan: rect(w / 2 + 0.2, d / 2 + 0.2), cz: 0, y: bodyH } };
   return h;
 }
 
@@ -264,6 +295,12 @@ function slim(b: Builder, w: number, d: number, h: number): { roof: number; tw: 
   const faces = loftFaces(ring(plan, 0.8, 1 - (1 - taper) * (0.8 / h)), ring(plan, h - 0.3, 1 - (1 - taper) * ((h - 0.3) / h)), 1.2);
   curtain(b, faces, 0.4);
   lightWindows(b, faces, styleFor(b, rng.chance(0.35) ? { columns: true, bands: false } : {}));
+  // A chamfered tower's front face is narrower than the plot by the cut corners.
+  const fw = (w / 2) * (cut ? 1 - cut : 1);
+  surfaces = {
+    front: { hw: fw, hwTop: fw * taper, z: d / 2, zTop: (d / 2) * taper, y0: 0.8, y1: h - 0.3 },
+    roof: { plan: plan.map(([px, pz]) => [px * taper, pz * taper] as [number, number]), cz: 0, y: h },
+  };
   return { roof: h, tw: w * taper, td: d * taper };
 }
 
@@ -279,6 +316,8 @@ function stepped(b: Builder, w: number, d: number, h: number): number {
   const style = styleFor(b, { tint: rng.chance(0.7) ? 0xffd9a0 : 0xfff0d0 });
   let top = 0;
   let below = 0;
+  let front: LightSurfaces["front"] = null;
+  let roof: LightSurfaces["roof"] = { plan: rect(w / 2, d / 2), cz: 0, y: h };
   for (let i = 0; i < sections; i++) {
     // Section 0 is at the front (+z, downhill).
     const sh = h * (1 - 0.22 * (sections - 1 - i)) * rng.range(0.95, 1.05);
@@ -287,6 +326,11 @@ function stepped(b: Builder, w: number, d: number, h: number): number {
     b.body.add(prim.block(sw, sh, sd), color, { y: sh / 2, z: cz });
     b.body.add(prim.block(sw + 0.2, 0.3, sd + 0.2), COLORS.buildingTop, { y: sh + 0.15, z: cz });
     lightWindows(b, boxFaces(0, cz, Math.max(0.8, below + 0.3), sh - 0.3, sw / 2, sd / 2), style);
+    // The lights go on the front section, the one that looks down the hill at the harbour.
+    if (i === 0) {
+      front = flatFront(sw / 2, cz + sd / 2, 0.8, sh - 0.3);
+      roof = { plan: rect(sw / 2, sd / 2), cz, y: sh };
+    }
     below = sh;
     top = Math.max(top, sh + 0.3);
     if (i === sections - 1 && rng.chance(0.5)) {
@@ -295,6 +339,7 @@ function stepped(b: Builder, w: number, d: number, h: number): number {
       top = sh + 0.3 + ph;
     }
   }
+  surfaces = { front, roof };
   return top;
 }
 
@@ -339,6 +384,7 @@ export interface District {
  */
 export function addGeneric(b: Builder, w: number, d: number, kind: BuildingKind, h: number, district: District): GenericStyle {
   const rng = b.rng;
+  surfaces = null;
   // A narrow plot is nearly always a slim tower; on a broad one a few are, as chamfered or tapering towers.
   const slimShare = w < 5.8 ? 0.85 : district.slim * 0.4;
   let style: GenericStyle = rng.chance(district.stepped ?? 0) ? "stepped" : pickStyle(kind, rng, slimShare);
@@ -370,5 +416,136 @@ export function addGeneric(b: Builder, w: number, d: number, kind: BuildingKind,
       top = crown(b, 0, 0, w, d, slab(b, w, d, h), pickCrown(rng, h, false));
   }
   b.records.push({ kind: classify(h), side: b.side, name: `${style} ${kind}`, x: b.originX, z: b.originZ, halfWidth: w / 2, height: top });
+  const outlined = christmasOutline(b, w, d, h);
+  if (surfaces) festiveLights(b, surfaces, h, outlined);
   return style;
+}
+
+const OUTLINE_COLORS = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0] as const;
+
+/**
+ * A Christmas outline on a few buildings by the water: the four upright edges and the roofline in one colour of
+ * red, gold, green or white, with a slow wave of light running round it. Which buildings get one is decided from
+ * where they stand, not from the scene's random numbers, so the city itself is unchanged.
+ */
+function christmasOutline(b: Builder, w: number, d: number, h: number): boolean {
+  if (!b.twinkle || b.outlineChance <= 0 || h < 9) return false;
+  const k = hash3(b.originX * 1.31, h, b.originZ * 0.77);
+  if (k >= b.outlineChance) return false;
+  const color = OUTLINE_COLORS[Math.floor((k / b.outlineChance) * 4) % 4]!;
+  const t = b.twinkle;
+  const hw = w / 2 + 0.08;
+  const hd = d / 2 + 0.08;
+  const corners = [v(-hw, 0, hd), v(hw, 0, hd), v(hw, 0, -hd), v(-hw, 0, -hd)];
+  const top = h - 0.05;
+  let n = 0;
+  const strip = (a: THREE.Vector3, c: THREE.Vector3): void => {
+    // Turn the ends into world space first, so the strip faces the camera wherever the building stands.
+    const m = b.glow.placement;
+    const wa = m ? a.clone().applyMatrix4(m) : a;
+    const wc = m ? c.clone().applyMatrix4(m) : c;
+    const [p0, p1, p2, p3] = edgeCorners(wa, wc, 0.26);
+    t.placement = null;
+    t.quad(p0, p1, p2, p3, color, [0.95, 0.95, 0.95, 0.95], TwinkleMode.chase, k * 30, 1.1, n++ * 3);
+  };
+  for (const c of corners.slice(0, 2)) strip(c.clone().setY(0.6), c.clone().setY(top));
+  for (let i = 0; i < 4; i++) strip(corners[i]!.clone().setY(top), corners[(i + 1) % 4]!.clone().setY(top));
+  t.placement = null;
+  return true;
+}
+
+const ROOF_SCHEMES: readonly (readonly number[])[] = [
+  [FESTIVE.colors.gold],
+  [FESTIVE.colors.warm],
+  [FESTIVE.colors.red, FESTIVE.colors.gold, FESTIVE.colors.green, FESTIVE.colors.white],
+  [FESTIVE.colors.red, FESTIVE.colors.gold],
+  [FESTIVE.colors.green, FESTIVE.colors.gold],
+];
+
+/** Which pictures fit a face: tall narrow faces take the tall ones, wide faces the words. */
+function pickMotif(k: number, fw: number, fh: number): MotifKind | null {
+  const fits = (Object.keys(MOTIFS) as MotifKind[]).filter((m) => {
+    const motif = MOTIFS[m];
+    const cell = Math.min(fw / motif.width, (fh * FESTIVE.motifShareOfFace) / motif.height, FESTIVE.motifCell[1]);
+    return cell >= FESTIVE.motifCell[0];
+  });
+  if (fits.length === 0) return null;
+  const weight = (m: MotifKind): number => FESTIVE.motifWeights[m] ?? 1;
+  let pick = k * fits.reduce((a, m) => a + weight(m), 0);
+  for (const m of fits) {
+    pick -= weight(m);
+    if (pick < 0) return m;
+  }
+  return fits[fits.length - 1]!;
+}
+
+/**
+ * Christmas lights on a waterfront building: bulbs along its roofline, now and then strings down its front
+ * corners, and on many a picture in lights on its front face. Which buildings get them, and what, is decided from
+ * where they stand, as with the outlines, so the city is the same as before. All of it goes into the festive
+ * points layer.
+ */
+function festiveLights(b: Builder, s: LightSurfaces, h: number, outlined: boolean): void {
+  const f = b.festive;
+  if (!f || b.festiveChance <= 0 || h < FESTIVE.minHeight) return;
+  const k = hash3(b.originX * 0.913 + 3.7, h * 1.71, b.originZ * 1.137 - 2.1);
+  if (k >= b.festiveChance) return;
+  const pick = (salt: number): number => hash3(b.originX + salt, h * 0.37 + salt, b.originZ - salt * 1.7);
+  const F = FESTIVE;
+  f.placement = b.glow.placement;
+  const scheme = ROOF_SCHEMES[Math.floor(pick(1) * ROOF_SCHEMES.length) % ROOF_SCHEMES.length]!;
+  const phase = pick(2) * 30;
+
+  // The roofline: a string of bulbs right round the top, unless an outline is already there.
+  if (!outlined) {
+    const { plan, cz, y } = s.roof;
+    let n = 0;
+    for (let i = 0; i < plan.length; i++) {
+      const [ax, az] = plan[i]!;
+      const [bx, bz] = plan[(i + 1) % plan.length]!;
+      const steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / F.roofSpacing));
+      for (let j = 0; j < steps; j++) {
+        const t = j / steps;
+        const color = scheme[n % scheme.length]!;
+        f.bulb(ax + (bx - ax) * t, y + 0.12, cz + az + (bz - az) * t, F.roofBulb, color, 0.95, FestiveMode.chase, phase, F.chaseRate, n++);
+      }
+    }
+  }
+
+  const fr = s.front;
+  if (!fr) {
+    f.placement = null;
+    return;
+  }
+  const zAt = (y: number): number => fr.z + ((fr.zTop - fr.z) * (y - fr.y0)) / Math.max(0.01, fr.y1 - fr.y0) + F.standOff;
+  const hwAt = (y: number): number => fr.hw + ((fr.hwTop - fr.hw) * (y - fr.y0)) / Math.max(0.01, fr.y1 - fr.y0);
+
+  // Strings down the two front corners.
+  if (pick(3) < F.cornerShare) {
+    const color = scheme[0]!;
+    let n = 0;
+    for (let y = fr.y1; y > fr.y0; y -= F.dropSpacing) {
+      for (const side of [1, -1]) f.bulb(side * (hwAt(y) + 0.08), y, zAt(y), F.dropBulb, color, 0.85, FestiveMode.chase, phase, F.chaseRate, n);
+      n++;
+    }
+  }
+
+  // A picture in lights on the front face, near the top.
+  if (pick(4) < F.motifShare) {
+    const fw = 2 * Math.min(fr.hw, fr.hwTop) - F.motifMargin;
+    const fh = fr.y1 - fr.y0;
+    const kind = pickMotif(pick(5), fw, fh);
+    if (kind) {
+      const motif = MOTIFS[kind];
+      const cell = Math.min(fw / motif.width, (fh * F.motifShareOfFace) / motif.height, F.motifCell[1]);
+      const bottom = fr.y1 - Math.max(0.8, fh * 0.08) - motif.height * cell;
+      const rate = F.motifRate * (0.8 + 0.4 * pick(6));
+      for (const bulb of motif.bulbs) {
+        const y = bottom + bulb.y * cell;
+        f.bulb(bulb.x * cell, y, zAt(y) + 0.02, cell * (bulb.big ? F.motifBulb * 1.5 : F.motifBulb), bulb.color, bulb.big ? 1 : 0.9, FestiveMode.glow, phase, rate, bulb.y);
+      }
+      b.festiveMotifs?.push(kind);
+    }
+  }
+  f.placement = null;
 }

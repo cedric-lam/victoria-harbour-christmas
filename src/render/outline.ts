@@ -29,6 +29,14 @@ export function litEdge(
   batch.strip(a, b, width, side.normalize(), color, brightness);
 }
 
+/** The four corners of a thin strip from `a` to `b`, turned to face the default camera, as `litEdge` draws it. */
+export function edgeCorners(a: THREE.Vector3, b: THREE.Vector3, width: number): [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3] {
+  const side = new THREE.Vector3().crossVectors(b.clone().sub(a), VIEW);
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+  side.normalize().multiplyScalar(width / 2);
+  return [a.clone().sub(side), a.clone().add(side), b.clone().add(side), b.clone().sub(side)];
+}
+
 /** A lit ring around a square tower at height `y`. */
 export function litRing(
   batch: VertexBatch,

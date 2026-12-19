@@ -130,9 +130,21 @@ export const LANDMARK_PX = {
   henderson: [391, 458],
   cheungKongCenterII: [382, 441],
   centralPlaza: [492, 466],
+  // The Convention and Exhibition Centre's harbour wing, on the Wan Chai reclamation in front of Central Plaza. It
+  // is built along the traced shore from here, so this is the middle of its front.
+  conventionCentre: [494, 414],
+  // The Center, 99 Queen's Road Central, west of Two IFC.
+  theCenter: [291, 404],
   victoriaPeak: [235, 508],
+  // The Peak Tower at Victoria Gap, from its real coordinates. Only its x (longitude) is used: the scene's hills are
+  // pressed towards the shore, so it stands on the scene's Peak rather than this far inland.
+  peakTower: [239, 562],
   // The Star Ferry crosses from the pier at the tip to the Central piers. This is the middle of its route.
   ferryMid: [396, 346],
+  // The two Star Ferry piers, on the water's edge: Tsim Sha Tsui, west of the clock tower, and Central Pier 7,
+  // just west of the Observation Wheel.
+  ferryPierTst: [432, 301],
+  ferryPierCentral: [349, 384],
 } as const satisfies Record<string, MapPoint>;
 
 /**
@@ -157,11 +169,14 @@ export const LANDMARK_GEO = {
   observationWheel: [114.161, 22.2865],
   bankOfChina: [114.1613, 22.2791],
   centralPlaza: [114.1731, 22.2795],
+  conventionCentre: [114.1733, 22.2834],
+  theCenter: [114.1547, 22.2847],
   henderson: [114.1621333, 22.2801722],
   // An estimate: no published coordinates were found for 10 Harcourt Road (the former Hutchison House), so this is
   // read off the map, on Harcourt Road just north of The Henderson.
   cheungKongCenterII: [114.1617, 22.281],
   victoriaPeak: [114.1496, 22.2759],
+  peakTower: [114.14996, 22.27133],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /**

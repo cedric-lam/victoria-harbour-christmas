@@ -1,24 +1,27 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, SIZES, WORLD } from "./config";
+import { COLORS, SIZES, WORLD } from "./config";
 import { PLACES } from "./shore";
 import { prim, Shape, VertexBatch } from "./geometry";
 
 /**
  * The Star Ferry: a double-ended hull (pointed at both ends), two cabin decks with a green
- * canopy over each, a funnel and a mast. It is static in Session 1.
+ * canopy over each, a funnel and a mast.
  *
- * Structure, so a later session can move it without a rewrite:
- * - `root`  carries the position. Moving the ferry means moving this group.
- * - `hull`  is a child of `root` and carries the heading (rotation around y). Turning the ferry
- *           around for the return trip means rotating this group.
- * - `reflection` is also a child of `root` but is not turned with the hull, because the glints on
- *           the water always lie on the camera side of the boat.
+ * - `root`  carries the position.
+ * - `hull`  is a child of `root` and carries the heading (rotation around y). The ferry is double-ended, so it
+ *           never turns round: sailing back, the same hull simply goes the other way.
+ * - `reflection` (glints beside the hull) and `wake` (foam behind it) turn with the hull. `setPose` flips the
+ *           wake to trail behind whichever end is the stern, and scales it with the speed.
  */
 export interface Ferry {
   readonly root: THREE.Group;
   readonly hull: THREE.Group;
   readonly reflection: THREE.Mesh;
+  readonly wake: THREE.Mesh;
   readonly length: number;
+  readonly beam: number;
+  /** Places the ferry: position, heading, speed (0 to 1), direction (+1, -1 or 0 when berthed) and time in seconds. */
+  setPose(x: number, z: number, heading: number, speed: number, direction: number, time: number): void;
   /** Highest point above the water, measured on the geometry. */
   readonly height: number;
 }
@@ -145,13 +148,9 @@ export function buildFerry(
   hull.rotation.y = PLACES.ferry.heading;
   hull.add(body, windows);
 
-  // Glints under the boat: each lit window on the camera side is mirrored a little way towards the viewer.
-  const cot = 1 / Math.tan((CAMERA.elevationDeg * Math.PI) / 180);
-  const az = (CAMERA.azimuthDeg * Math.PI) / 180;
-  const ux = Math.sin(az);
-  const uz = Math.cos(az);
+  // Broken glints on the water beside the hull, under the lit windows on both sides. They turn with the hull, so
+  // they lie beside it whichever way it heads and whichever side the camera looks from.
   const glints = new VertexBatch();
-  // Short broken glints under the lit windows, warm, fading away from the hull.
   const warm = new THREE.Color(0xffb060);
   let seed = 7;
   const random = (): number => {
@@ -159,32 +158,85 @@ export function buildFerry(
     return seed / 2147483647;
   };
   for (const m of mirrored) {
-    const color = new THREE.Color(m.color).lerp(warm, 0.35);
-    for (let k = 0; k < 4; k++) {
-      if (random() < 0.3) continue;
-      const along = 0.9 + m.y * cot * 0.22 + k * 0.7;
-      const cx = m.x + ux * along + uz * (random() - 0.5) * 0.4;
-      const cz = m.z + uz * along - ux * (random() - 0.5) * 0.4;
-      const half = 0.35 + random() * 0.25;
-      const g = 0.45 * (1 - k / 4);
-      glints.quad(
-        new THREE.Vector3(cx - uz * half, 0.12, cz + ux * half),
-        new THREE.Vector3(cx - ux * 0.14, 0.12, cz - uz * 0.14),
-        new THREE.Vector3(cx + uz * half, 0.12, cz - ux * half),
-        new THREE.Vector3(cx + ux * 0.14, 0.12, cz + uz * 0.14),
-        color,
-        [0, g, 0, g],
-      );
+    for (const side of [1, -1]) {
+      const color = new THREE.Color(m.color).lerp(warm, 0.35);
+      for (let k = 0; k < 4; k++) {
+        if (random() < 0.3) continue;
+        // Out from the hull side, further for the upper deck, broken into short diamonds that fade away.
+        const out = beam / 2 + 0.5 + m.y * 0.18 + k * 0.75;
+        const cx = m.x + (random() - 0.5) * 0.45;
+        const cz = side * out;
+        const half = 0.3 + random() * 0.22;
+        const g = 0.42 * (1 - k / 4);
+        glints.quad(
+          new THREE.Vector3(cx - half, 0.12, cz),
+          new THREE.Vector3(cx, 0.12, cz - 0.15),
+          new THREE.Vector3(cx + half, 0.12, cz),
+          new THREE.Vector3(cx, 0.12, cz + 0.15),
+          color,
+          [0, g, 0, g],
+        );
+      }
     }
   }
   const reflection = new THREE.Mesh(glints.build(), additiveMaterial);
   reflection.name = "ferry-reflection";
   reflection.renderOrder = 2;
+  hull.add(reflection);
+
+  // The wake: a V of broken foam spreading back from the stern, and churned water right behind it. It is drawn
+  // towards local -x; the ferry flips it when it sails the other way, and scales it with its speed.
+  const foam = new VertexBatch();
+  const stern = -length / 2;
+  const v = (x: number, z: number): THREE.Vector3 => new THREE.Vector3(x, 0.1, z);
+  for (const side of [1, -1]) {
+    for (let k = 0; k < 11; k++) {
+      const back = 0.6 + k * 1.55;
+      const spread = beam * 0.32 + back * 0.36;
+      const g = 0.38 * Math.pow(1 - k / 11, 1.3);
+      if (k > 2 && random() < 0.25) continue;
+      const cx = stern - back;
+      const cz = side * spread;
+      const half = 0.55 + random() * 0.35;
+      foam.quad(v(cx - half, cz - side * 0.12), v(cx, cz - side * 0.3), v(cx + half, cz + side * 0.12), v(cx, cz + side * 0.3), 0xcfdcf0, [0, g, 0, g]);
+    }
+  }
+  for (let k = 0; k < 7; k++) {
+    const cx = stern - 0.5 - k * 1.4;
+    const w = beam * 0.32 + k * 0.12;
+    const g = 0.3 * (1 - k / 7);
+    foam.quad(v(cx + 0.7, -w), v(cx + 0.7, w), v(cx - 0.7, w * 0.8), v(cx - 0.7, -w * 0.8), 0xa8bcd8, [g, g, g * 0.6, g * 0.6]);
+  }
+  // Bow wave: a short curl either side of the leading end.
+  for (const side of [1, -1]) {
+    foam.quad(v(length / 2 + 0.2, 0), v(length / 2 - 1.5, side * (beam / 2 + 0.6)), v(length / 2 - 3, side * (beam / 2 + 0.3)), v(length / 2 - 1.2, side * (beam / 2 - 0.1)), 0xcfdcf0, [0.3, 0.2, 0, 0.1]);
+  }
+  const wake = new THREE.Mesh(foam.build(), additiveMaterial);
+  wake.name = "ferry-wake";
+  wake.renderOrder = 2;
+  wake.visible = false;
+  hull.add(wake);
 
   const root = new THREE.Group();
   root.name = "star-ferry";
   root.position.set(PLACES.ferry.x, WORLD.waterY, PLACES.ferry.z);
-  root.add(hull, reflection);
+  root.add(hull);
 
-  return { root, hull, reflection, length, height: bounds.max.y };
+  /** Puts the ferry at a pose: position, heading, and a wake that follows its speed and direction. */
+  const setPose = (x: number, z: number, heading: number, speed: number, direction: number, time: number): void => {
+    root.position.set(x, WORLD.waterY, z);
+    hull.rotation.y = heading;
+    wake.visible = speed > 0.03 && direction !== 0;
+    if (wake.visible) {
+      // Sailing towards local -x, the stern is at +x: flip the wake to trail behind.
+      const s = 0.35 + 0.65 * speed;
+      wake.scale.set(direction > 0 ? s : -s, 1, 0.8 + 0.2 * speed + 0.04 * Math.sin(time * 2.1));
+    }
+    // A gentle roll and pitch on the swell, a little more while under way.
+    hull.rotation.x = 0.012 * Math.sin(time * 0.9);
+    hull.rotation.z = (0.006 + 0.006 * speed) * Math.sin(time * 0.7 + 1);
+    reflection.scale.z = 1 + 0.06 * Math.sin(time * 1.7);
+  };
+
+  return { root, hull, reflection, wake, length, beam, height: bounds.max.y, setPose };
 }
