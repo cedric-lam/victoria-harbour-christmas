@@ -24,8 +24,13 @@ export const FestiveMode = {
   chase: 3,
   /** A picture: steady, with a slow glow passing over it from bottom to top. `extra` is the bulb's height in the picture. */
   glow: 4,
-  /** An LED in a scrolling text band: steady, its colour set from the CPU, drawn crisp with little glow. */
+  /**
+   * An LED of the light text on Two IFC and ICC: its colour set from the CPU, drawn as a short horizontal bar
+   * (`rate` is its height as a share of its width), so a lit row of them is a strip of light.
+   */
   led: 5,
+  /** A neon light on The Center: round, crisp, little glow, its colour set from the CPU. */
+  neon: 6,
 } as const;
 export type FestiveMode = (typeof FestiveMode)[keyof typeof FestiveMode];
 
@@ -37,6 +42,7 @@ const vertexShader = /* glsl */ `
   attribute float aSize;  // radius in world units
   varying vec3 vColor;
   varying float vHalo;
+  varying float vBar;
   void main() {
     float phase = aParams.x;
     float rate = aParams.y;
@@ -57,7 +63,9 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     // Pixels per world unit, for the orthographic camera: the projection's y scale times half the viewport.
     float pxPerUnit = projectionMatrix[1][1] * 0.5 * uViewportHeight;
-    vHalo = mode > 4.5 ? 1.2 : ${HALO};
+    bool led = mode > 4.5 && mode < 5.5;
+    vHalo = led ? 1.0 : mode > 5.5 ? 1.2 : ${HALO};
+    vBar = led ? rate : 0.0;
     gl_PointSize = clamp(aSize * 2.0 * vHalo * pxPerUnit, ${MIN_PX}, 32.0);
   }
 `;
@@ -65,7 +73,16 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   varying vec3 vColor;
   varying float vHalo;
+  varying float vBar;
   void main() {
+    if (vBar > 0.0) {
+      // An LED of a strip: a bar the full width of the point and vBar of its height, softened at the edges.
+      vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
+      float bar = (1.0 - smoothstep(vBar * 0.7, vBar, q.y)) * (1.0 - smoothstep(0.9, 1.0, q.x));
+      if (bar <= 0.01) discard;
+      gl_FragColor = vec4(vColor * bar, 1.0);
+      return;
+    }
     float d = length(gl_PointCoord - 0.5) * 2.0;
     // A bright core the size of the bulb, inside a soft glow, so a bulb reads as a point of light, not a disc.
     float core = 1.0 / vHalo;

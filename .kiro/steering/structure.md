@@ -14,7 +14,7 @@ src/
     facade.ts        Lit windows on building faces, including tapered faces; records windows the water can mirror
     building-kit.ts  Shared types for building code: Builder, BuildingRecord, BuildingKind
     outline.ts       Lit lines and rings that face the camera (X-braces, crowns, coloured outlines)
-    landmarks.ts     Two IFC, One IFC, Bank of China, Central Plaza, Cheung Kong Center II, The Henderson, the Wheel, ICC, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood, the Peninsula: lofted silhouettes, lit faces and signature lines
+    landmarks.ts     Two IFC, One IFC, Bank of China, Central Plaza, the Convention and Exhibition Centre, The Center, Cheung Kong Center II, The Henderson, the Wheel, ICC, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood, the Peninsula: lofted silhouettes, lit faces and signature lines
     buildings.ts     ordinary buildings: six types, eight crowns, district mix of slim towers
     map.ts           The traced coastline in map pixels, the map calibration (pixels to longitude and latitude), landmark pixels and real coordinates
     shore.ts         A Shoreline from a traced polyline (z(x), mitred offsets, headings), the two shores, where the props stand (PLACES)
@@ -34,8 +34,9 @@ src/
     twinkle.ts       One shader mesh for every light that changes on its own: twinkling windows, hill lights, strings, outlines, lamp pools
     decorations.ts   Promenade light strings, the Central waterfront light display
     festive-lights.ts Christmas bulbs on waterfront buildings: rooflines, corner strings, pictures in lights; one Points mesh
-    marquee.ts       The scrolling light text round Two IFC and ICC: lights in the festive layer, colours written each frame
-    marquee-font.ts  The marquee's bitmap font: hand-drawn 聖誕快樂, a 5 by 7 Latin font doubled, the heart shape
+    marquee.ts       The light text stacked down Two IFC and ICC: LED strips in the festive layer, pages that hold then scroll up, colours written each frame
+    marquee-font.ts  The text's bitmap font: hand-drawn 聖誕快樂, a 5 by 7 Latin font doubled, the heart shape, stacked one character above the next
+    center-neon.ts   The Center's neon loops in the festive layer, a slow wave of colour climbing the tower
     drone-show.ts    The drone show: 256 drones flying five pictures, with reflections; one Points mesh
     symphony.ts      Symphony of Lights: lasers, searchlights and colour-changing outlines, off until asked
     fireworks.ts     Fireworks over the harbour: shells, bursts, sparks, reflections, off until asked

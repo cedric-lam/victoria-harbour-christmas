@@ -1,5 +1,6 @@
 /**
- * The lettering for the scrolling light bands on Two IFC and ICC, as grids of LEDs 14 rows tall, top row first.
+ * The lettering for the light text on Two IFC and ICC, as grids of LEDs 14 rows tall, top row first, stacked
+ * one character above the next.
  * The Chinese characters are drawn by hand on a 13 by 14 grid (there are no font files in the project, and a
  * system font would look different on every machine). The Latin letters are a 5 by 7 font drawn at double size,
  * so their strokes are as bold as the characters'. The heart is a shape, not a character.
@@ -113,33 +114,42 @@ function double(rows: readonly string[]): string[] {
   });
 }
 
-/** One column of the strip: which of the 14 LEDs are lit, and in what colour. */
-export interface MarqueeColumn {
+/** Every character is drawn in a cell this many LEDs wide (narrower ones centred in it). */
+export const MARQUEE_COLUMNS = 13;
+
+/** One LED row of a column of text: which of the 13 LEDs are lit, and in what colour. */
+export interface MarqueeRow {
   readonly on: readonly boolean[];
   readonly color: number;
 }
 
-function columns(glyph: readonly string[], color: number): MarqueeColumn[] {
+const blankRows = (n: number): MarqueeRow[] =>
+  Array.from({ length: n }, () => ({ on: Array<boolean>(MARQUEE_COLUMNS).fill(false), color: 0 }));
+
+function glyphRows(glyph: readonly string[], color: number): MarqueeRow[] {
   const w = glyph[0]!.length;
-  return Array.from({ length: w }, (_, c) => ({ on: glyph.map((row) => row[c] === "X"), color }));
+  const left = Math.floor((MARQUEE_COLUMNS - w) / 2);
+  return glyph.map((row) => ({
+    on: Array.from({ length: MARQUEE_COLUMNS }, (_, c) => row[c - left] === "X"),
+    color,
+  }));
 }
 
-const blank = (n: number): MarqueeColumn[] => Array.from({ length: n }, () => ({ on: Array(MARQUEE_ROWS).fill(false), color: 0 }));
+function glyphFor(ch: string, color: number, heart: number): MarqueeRow[] {
+  if (ch === "♥") return glyphRows(HEART, heart);
+  if (HANZI[ch]) return glyphRows(HANZI[ch]!, color);
+  if (LATIN[ch]) return glyphRows(double(LATIN[ch]!), color);
+  throw new Error(`no marquee glyph for ${ch}`);
+}
 
-/** A message as columns: Chinese characters, Latin letters, spaces, and `♥` for the heart shape. */
-export function messageColumns(text: string, color: number, heart: number): MarqueeColumn[] {
-  const out: MarqueeColumn[] = [];
-  for (const ch of text) {
-    if (ch === " ") out.push(...blank(6));
-    else if (ch === "♥") out.push(...columns(HEART, heart), ...blank(3));
-    else if (HANZI[ch]) out.push(...columns(HANZI[ch]!, color), ...blank(3));
-    else if (LATIN[ch]) out.push(...columns(double(LATIN[ch]!), color), ...blank(2));
-    else throw new Error(`no marquee glyph for ${ch}`);
-  }
+/** A page of text stacked top to bottom, one character above the next, `gap` blank rows between them. */
+export function stackedRows(text: string, color: number, heart: number, gap: number): MarqueeRow[] {
+  const out: MarqueeRow[] = [];
+  [...text].forEach((ch, i) => {
+    if (i > 0) out.push(...blankRows(gap));
+    out.push(...glyphFor(ch, color, heart));
+  });
   return out;
 }
 
-/** The whole loop of messages, each followed by a gap, so they come round one after another. */
-export function marqueeStrip(messages: readonly { text: string; color: number }[], heart: number, gap: number): MarqueeColumn[] {
-  return messages.flatMap((m) => [...messageColumns(m.text, m.color, heart), ...blank(gap)]);
-}
+export { blankRows };

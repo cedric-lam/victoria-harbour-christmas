@@ -256,35 +256,79 @@ export const FESTIVE = {
 } as const;
 
 /**
- * The scrolling light text round Two IFC and ICC (review 4): 14 rows of text between a dim frame row above and
- * below, 0.86 units a row, so a character is about 12 units tall, about 36 pixels at the default zoom.
+ * The light text down the harbour faces of Two IFC and ICC (review 5), as the real towers show it: large
+ * characters stacked one above the next, drawn by the facade's own horizontal LED strips on the dark glass. A
+ * page holds for a while, then the column scrolls up to the next. "MERRY XMAS" is two pages, so its letters stay
+ * as large as the others.
  */
 export const MARQUEE = {
-  messages: [
-    { text: "聖誕快樂", color: 0xffc94a },
-    { text: "MERRY XMAS", color: 0xfff0d0 },
-    { text: "I ♥ HK", color: 0xffc94a },
-  ] as readonly { text: string; color: number }[],
+  /** Each page, and the message it belongs to (for the dev tools). `♥` is the heart shape. */
+  pages: [
+    { message: "聖誕快樂", text: "聖誕快樂" },
+    { message: "MERRY XMAS", text: "MERRY" },
+    { message: "MERRY XMAS", text: "XMAS" },
+    { message: "I ♥ HK", text: "I♥HK" },
+  ] as readonly { message: string; text: string }[],
   heartColor: 0xe83a3a,
-  gapColumns: 16,
-  /** LED pitch in world units, and each LED's radius as a share of it (0.5: neighbours just touch). */
-  cell: 0.86,
-  ledSize: 0.5,
-  standOff: 0.22,
-  /** A dark glass panel behind the text, just proud of the facade, so gold LEDs read against the white towers. */
-  backing: 0x121826,
-  backingOut: 0.1,
-  /** Columns a second: a character takes about 6 s to cross the front of a tower. Gentle. */
-  speed: 4.2,
-  brightness: 0.9,
-  /** The unlit LEDs glow faintly, so the band reads as a band. */
-  unlit: 0.06,
-  unlitColor: 0xffd9a0,
-  frame: 0.32,
-  frameColor: 0xffc94a,
-  /** Where the bottom row of each band is, and how far into the loop each starts. */
-  twoIfc: { bottom: 38.5, phase: 0 },
-  icc: { bottom: 43, phase: 24 },
+  /** LED columns across the face: one for each column of the 13-wide characters. */
+  columns: 13,
+  /** The text column is this many LED rows tall: five characters of 14 rows with 3 between them. */
+  windowRows: 82,
+  glyphGap: 3,
+  pageGap: 10,
+  /** Seconds a page holds still, and LED rows a second while it scrolls (eased in and out, so it glides). */
+  holdSeconds: 7,
+  rowsPerSecond: 12,
+  /** The lit part of each LED row, as a share of the row pitch: the dark gaps between are the facade's strips. */
+  barShare: 0.62,
+  standOff: 0.12,
+  brightness: 0.95,
+  /** The unlit strips glow faintly, so the facade reads as a wall of LED strips. */
+  unlit: 0.035,
+  /** Where the text runs on each tower, in its own heights, the light colour, and how far into the loop it starts. */
+  twoIfc: { bottom: 6.5, top: 55.5, color: 0xa8c0ff, phase: 0 },
+  /** ICC's text starts above the Kowloon roofs in front of it, so the lowest character is not hidden. */
+  icc: { bottom: 18, top: 70.5, color: 0xeef2ff, phase: 28 },
+} as const;
+
+/**
+ * The Center (中環中心): neon lines round every few floors that slowly change colour, a wave of colour rising up
+ * the tower. Only the approved palette: red, amber, gold, warm white, blue-white, blue and green. The order never
+ * blends green into blue or blue into red, so no teal or magenta appears between them.
+ */
+export const CENTER_NEON = {
+  sequence: [0xe83a3a, 0xffa040, 0xffc94a, 0xfff0d0, 0xc8d6ff, 0x5a78ff, 0xc8d6ff, 0xfff0d0, 0x3fd36a, 0xffc94a, 0xffa040] as readonly number[],
+  /** Seconds each colour lasts; a full round is the sequence length times this. */
+  stepSeconds: 4,
+  /** How far behind the ring below each ring is, in steps, so the colour climbs the tower. */
+  ringLag: 0.07,
+  spacing: 0.3,
+  radius: 0.17,
+  brightness: 0.85,
+} as const;
+
+/**
+ * Fireworks from the buildings (review 5). Two IFC fires fans from its crown and from both sides at many heights,
+ * longer lower down, so together they draw a Christmas tree round the tower. Two Wan Chai towers near Central
+ * Plaza fire small gold fans from their roofs.
+ */
+export const TOWER_FIREWORKS = {
+  /** Seconds into the show of each Two IFC salvo, and of each Wan Chai rooftop fan. */
+  twoIfcAt: [3, 9, 15, 19.2, 21.4] as readonly number[],
+  rooftopAt: [5.5, 11.5, 16.5, 20.3, 22.5] as readonly number[],
+  crown: { y: 84, streaks: 15, spread: 65, speed: 30, life: 1.8, colors: [0xe8453c, 0xffc860] as readonly number[] },
+  /** Side fans: heights, top first; three streaks a side at these angles above the horizontal. */
+  sideLevels: [70, 64, 58, 52, 46, 40, 34, 28, 22, 16] as readonly number[],
+  sideAngles: [52, 28, 6] as readonly number[],
+  sideSpeed: [12, 32] as const,
+  sideLife: 1.8,
+  sideColors: [0xfff2d8, 0xfff2d8, 0xffc860] as readonly number[],
+  /** Seconds between one level and the next below it: the tree draws itself from the top down. */
+  cascade: 0.05,
+  rooftop: { streaks: 9, spread: 42, speed: 18, life: 1.5, color: 0xffc860 },
+  /** Points behind each streak's head, and how far behind each is, in seconds. */
+  tail: Array.from({ length: 14 }, (_, i) => (i + 1) * 0.034) as readonly number[],
+  headSize: 4.6,
 } as const;
 
 /**

@@ -1,6 +1,6 @@
 # Session 2: Live scene - Requirements
 
-Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), review 3 enriched it further (R13 to R16), and review 4 made the building lights readable and added scrolling text on two towers (R17, R18). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
+Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), review 3 enriched it further (R13 to R16), review 4 made the building lights readable and added scrolling text on two towers (R17, R18), and review 5 turned that text vertical and added tower fireworks and three Island landmarks (R19 to R22). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
 
 ### R1. Snow toggle
 
@@ -106,9 +106,32 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 3. Warm gold and warm white lights on a dark glass panel, readable at the default zoom, gentle speed (a character takes about 6 s to cross the front), no strobing: each light fades from one column to the next. Both towers stay recognisable.
 4. The text freezes under reduced motion. No new draw calls: the lights join the building lights' layer.
 
+### R19. Vertical light text on ICC and Two IFC (review 5, replaces R18's horizontal band)
+
+1. Each of ICC and Two IFC SHALL carry large characters stacked top to bottom down the front of its shaft, covering most of its height: 聖誕快樂, then MERRY, then XMAS, then I ♥ HK (the heart a red shape). A page holds, then the column glides up to the next; the towers show different pages.
+2. The letters are bright pale LED strips (white on ICC, blue-white on Two IFC) made of the facade's own horizontal strips, directly on dark glass. There is no backing panel. Unlit strips glow faintly.
+3. Readable at the default zoom; no strobing; frozen under reduced motion; no new draw call. ICC's text starts above the Kowloon roofs in front of it.
+
+### R20. Two IFC's crown and tower fireworks (review 5)
+
+1. Two IFC's crown SHALL glow brightly.
+2. While the fireworks run, Two IFC SHALL fire fans of streaks from its crown (red and gold) and from both sides at ten heights (warm white and gold), longer lower down, so together they draw a Christmas tree round the tower: three times in the main show and with two of the finale's waves. The harbour fireworks are unchanged.
+3. Two Wan Chai towers near Central Plaza SHALL fire small gold fans from their roofs. All of it is in the fireworks' one draw call; only the crown and rooftop fans make a sound (with the music on).
+
+### R21. Wan Chai landmarks (review 5)
+
+1. Central Plaza (already in the scene since Session 1) SHALL read as in the reference: dark gold glass, pairs of bright gold vertical strips up each face, a glowing pyramid top and a long spire lit blue-white. It stays under 1/1.5 of Two IFC (54).
+2. The Hong Kong Convention and Exhibition Centre SHALL stand on the Wan Chai reclamation in front of Central Plaza: a low, wide glass hall following the shore, lit from inside, under two curved roof wings (the larger to the east) outlined in white light.
+
+### R22. The Center (review 5)
+
+1. The Center SHALL stand at its real position west of Two IFC: a slim square tower with cut corners, a stepped top and a mast.
+2. Neon round every few floors SHALL change colour slowly, a wave of colour climbing the tower, using only the approved palette (red, amber, gold, warm white, blue-white, blue, green), in an order that never passes through teal or magenta.
+3. The rest of the city is unchanged: ordinary buildings on the new landmarks' plots are left out without changing any other building.
+
 ### R5. Performance
 
-1. At most about 24 draw calls (review 3 budget). Review 4 adds none: the counts below are unchanged, with 40 more triangles for the marquee panels (117,115 default). After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
+1. At most about 24 draw calls (review 3 budget). Reviews 4 and 5 add none. After review 5: default 21 calls and 116,801 triangles, Symphony 22 and 118,061, fireworks 22, tree show 24, all three shows 26 and 118,063. After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
 2. Triangles stay under 120,000 (117,075 in the default view after review 3, 118,291 with the Symphony on).
 3. The CPU cost of moving things each frame SHALL be measured and reported. Smoothness on the Surface Laptop 4 is for the user to verify: there is no GPU in the sandbox.
 
@@ -119,6 +142,7 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 3. `harbour.ferryCheck()` returns `ok: true` for a whole round trip.
 4. A real click on the tree starts the show and a second click stops it; a drag that starts on the tree does not.
 5. No audio context exists until the music button is clicked; it plays after, and stops at once.
+10. Review 5: both towers show all three messages vertically; Two IFC's fans and the rooftop fans fire during the show; `harbour.landmarks()` places the Convention Centre and The Center within 20 px of their real positions; every other building is where it was.
 9. Review 4: the building pictures read at the default zoom; both towers scroll all three messages (`harbour.richness()` and `harbour.live()` report them); draw calls are unchanged.
 8. Review 3: the building lights show on both shores, the drone show flies all five pictures and lands when the tree show stops, the fireworks run about 28 s and end by themselves, and the cruise ship passes with `harbour.boatCheck()` still `ok: true`.
 7. Review 2: `harbour.boatCheck()` returns `ok: true`. The Symphony and Fireworks buttons start and stop their shows; the fireworks end by themselves and make no sound with the music off. The Wheel turns, the sleigh crosses, the tree click flies the drones. The defaults are calm (R12).

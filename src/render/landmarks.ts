@@ -19,6 +19,11 @@ const WARM_WHITE = 0xfff0d0;
 const GOLD = 0xf2c46a;
 const WARM = 0xffd9a0;
 const COOL = 0xc8d6ff;
+/** Dark glass with a little of the night sky in it: the faces of the towers that carry light text. */
+const DARK_GLASS = 0x7f93c4;
+
+/** True for a face that looks at the camera (local +z), where the light text runs. */
+const facesFront = (face: Face): boolean => face.normal.z > 0.9;
 
 // --- Lines on faces --------------------------------------------------------------------------
 
@@ -137,27 +142,51 @@ function mirrorColumn(b: Builder, x: number, z: number, heights: readonly number
  * in a crown of eight fins leaning inwards. White ribs run up every face; the setbacks and the crown are gold.
  * It is the tallest building in the scene.
  */
+/** Two IFC's plan: a square of half-width `a` at each height, between which it tapers. */
+const TWO_IFC_LEVELS: readonly (readonly [number, number])[] = [
+  [5, 5.6],
+  [56, 5.0],
+  [62, 4.5],
+  [67, 3.9],
+  [72, 3.3],
+  [76, 2.8],
+];
+
+/** Two IFC's half-width at height y, for the fireworks that leave its sides. */
+export function twoIfcHalfWidthAt(y: number): number {
+  const L = TWO_IFC_LEVELS;
+  if (y <= L[0]![0]) return L[0]![1];
+  for (let i = 0; i < L.length - 1; i++) {
+    const [y0, a0] = L[i]!;
+    const [y1, a1] = L[i + 1]!;
+    if (y <= y1) return a0 + ((a1 - a0) * (y - y0)) / (y1 - y0);
+  }
+  return L[L.length - 1]![1];
+}
+
 export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
   const top = SIZES.twoIfcHeight;
   podium(b, x, z - 1.5, 17, 5, 13, COLORS.ifc);
 
   const plan = (a: number): [number, number][] => chamferedSquare(a, a * 0.3);
-  const levels: readonly (readonly [number, number])[] = [
-    [5, 5.6],
-    [56, 5.0],
-    [62, 4.5],
-    [67, 3.9],
-    [72, 3.3],
-    [76, 2.8],
-  ];
+  const levels = TWO_IFC_LEVELS;
   const rings = levels.map(([y, a]) => ring(plan(a), y, 1, x, z));
   b.body.add(loftGeometry(rings), COLORS.ifc);
 
+  // Dark glass up the shaft, where the light text runs down the front; the setbacks brighten towards the crown.
+  const glass: readonly (readonly [number, number, number])[] = [
+    [DARK_GLASS, 0.07, 0.06],
+    [DARK_GLASS, 0.16, 0.18],
+    [WHITE, 0.26, 0.32],
+    [WHITE, 0.42, 0.55],
+    [WHITE, 0.6, 0.8],
+  ];
   for (let k = 0; k < rings.length - 1; k++) {
-    const upper = k >= 1;
-    litFaces(b, rings[k]!, rings[k + 1]!, WHITE, upper ? 0.36 : 0.4, upper ? 0.32 : 0.28, (face) => {
+    const [color, lo, hi] = glass[k]!;
+    litFaces(b, rings[k]!, rings[k + 1]!, color, lo, hi, (face) => {
+      if (k === 0 && facesFront(face)) return;
       const wide = face.bl.distanceTo(face.br) > 3;
-      faceStripes(b, face, wide ? 4 : 1, 0.17, WHITE, 0.9);
+      faceStripes(b, face, wide ? 4 : 1, 0.17, WHITE, k === 0 ? 0.5 : 0.8);
     }, 1);
     // Each setback is a lit line: white low down, gold in the crown.
     loop(b, rings[k + 1]!, 0.26, k + 1 >= 3 ? GOLD : WHITE, 0.95);
@@ -178,11 +207,19 @@ export function twoIfc(b: Builder, x: number, z: number): BuildingRecord {
       v(x + c.x + tangent.x * w - out.x * d, y, z + c.y + tangent.y * w - out.y * d),
     ];
     b.body.add(loftGeometry([rect(base, 0.28, 0.7, 72), rect(tip, 0.1, 0.18, tipY)]), COLORS.ifc);
-    litEdge(b.glow, v(x + base.x, 72, z + base.y), v(x + tip.x, tipY, z + tip.y), 0.3, GOLD, 1);
+    litEdge(b.glow, v(x + base.x, 72, z + base.y), v(x + tip.x, tipY, z + tip.y), 0.42, WARM_WHITE, 1);
   });
-  mirrorColumn(b, x, z + 5.6, [20, 34, 48, 62], WHITE);
-  // The scrolling light text, on the long tapering shaft below the setbacks.
-  b.marquee?.("Two IFC", rings[0]!, rings[1]!, MARQUEE.twoIfc.bottom, MARQUEE.twoIfc.phase);
+  // The crown glows: a bright lantern of light inside the fins, from the top setback to near the tips.
+  const lantern = ring(plan(2.9), 76, 1, x, z);
+  const apex = v(x, top - 2, z);
+  for (let i = 0; i < lantern.length; i++) {
+    b.glow.tri(lantern[i]!, lantern[(i + 1) % lantern.length]!, apex, WARM_WHITE, [0.95, 0.95, 0.7]);
+  }
+  mirrorColumn(b, x, z + 5.6, [20, 34, 48], 0x9fb8ff);
+  mirrorColumn(b, x, z + 3.2, [80], WARM_WHITE, 1.8);
+  // The light text, stacked down the front of the long tapering shaft below the setbacks.
+  const T = MARQUEE.twoIfc;
+  b.marquee?.("Two IFC", [rings[0]!, rings[1]!], T.bottom, T.top, T.color, T.phase);
   b.show?.beam(v(x, top - 4, z));
   b.show?.beam(v(x, 74, z), true);
   b.mirror({ x, y: 74, z: z + 3.5, width: 1.6, color: GOLD, strength: 1.1, always: true });
@@ -312,11 +349,12 @@ function cutTriangle(radius: number, cut: number): [number, number][] {
 }
 
 /**
- * Central Plaza: a triangular tower with cut corners, gold glass banded with light, a roof of three steps under a
- * pyramid, and a tall spire.
+ * Central Plaza (中環廣場): a triangular tower with cut corners, dark gold glass with faint floor bands, pairs of
+ * bright gold light strips running up each face, a roof of three steps under a glowing pyramid, and a long spire
+ * lit blue-white at its tip.
  */
 export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
-  const total = 52;
+  const total = 54;
   const plan = cutTriangle(7.4, 0.14);
   const at = (y: number, s: number): THREE.Vector3[] => ring(plan, y, s, x, z);
   podium(b, x, z, 15, 3, 13, COLORS.stone);
@@ -325,16 +363,33 @@ export function centralPlaza(b: Builder, x: number, z: number): BuildingRecord {
   b.body.add(loftGeometry(shaft, false), COLORS.landmark);
   b.body.add(loftGeometry(roof), COLORS.roofMetal);
 
-  litFaces(b, shaft[0]!, shaft[1]!, 0xffe4b0, 0.4, 0.3, (face) => faceBands(b, face, 2.4, 0.22, GOLD, 0.6), 1);
+  litFaces(b, shaft[0]!, shaft[1]!, 0xd8b880, 0.2, 0.16, (face) => {
+    faceBands(b, face, 2.4, 0.2, GOLD, 0.3);
+    if (face.bl.distanceTo(face.br) < 5) return;
+    // The gold strips: a pair inside each corner, in a tall upper run and a shorter one lower down.
+    for (const [from, to] of [[0.55, 0.97], [0.17, 0.45]] as const) {
+      const part = subFace(face, 3 + 33 * from, 3 + 33 * from, 3 + 33 * to);
+      if (part) for (const u of [0.13, 0.19, 0.81, 0.87]) {
+        faceLine(b, part, part.bl.clone().lerp(part.br, u), part.tl.clone().lerp(part.tr, u), 0.34, 0xffc94a, 1);
+      }
+    }
+  }, 1);
   // The steps of the roof, lit gold, white, gold, and the corners of the pyramid up to the spire.
   loop(b, roof[0]!, 0.3, GOLD);
   loop(b, roof[2]!, 0.3, WARM_WHITE);
   loop(b, roof[4]!, 0.3, GOLD);
   loop(b, roof[6]!, 0.3, WARM_WHITE);
   for (const p of roof[6]!) litEdge(b.glow, p, v(x, 47, z), 0.2, GOLD, 0.8);
-  b.body.add(prim.cyl(0.06, 0.18, total - 47, 4), COLORS.metal, { x, y: 47 + (total - 47) / 2, z });
-  litEdge(b.glow, v(x, 47, z), v(x, total, z), 0.16, WARM_WHITE, 0.9);
-  b.glow.gem(x, total, z, 0.35, 0xe0463c);
+  // The pyramid glows gold.
+  const pyramid = roof[6]!;
+  for (let i = 0; i < pyramid.length; i++) {
+    b.glow.tri(pyramid[i]!, pyramid[(i + 1) % pyramid.length]!, v(x, 47, z), GOLD, [0.5, 0.5, 0.7]);
+  }
+  // The long spire: warm white low down, blue-white towards the tip.
+  b.body.add(prim.cyl(0.06, 0.2, total - 47, 4), COLORS.metal, { x, y: 47 + (total - 47) / 2, z });
+  litEdge(b.glow, v(x, 47, z), v(x, 50.5, z), 0.18, WARM_WHITE, 0.9);
+  litEdge(b.glow, v(x, 50.5, z), v(x, total, z), 0.16, COOL, 1);
+  b.glow.gem(x, total, z, 0.35, COOL);
   mirrorColumn(b, x, z + 3.7, [10, 22, 34], GOLD);
   b.show?.beam(v(x, 46, z));
   b.show?.beam(v(x, 42, z), true);
@@ -422,15 +477,19 @@ export function icc(b: Builder, x: number, z: number): BuildingRecord {
   const rings = [at(6.8, 1.7, 5), at(5.6, 1.4, 10), at(5.0, 1.25, 64), at(4.7, 1.15, 71), at(4.2, 1.05, 74.5, 1.2), at(3.4, 0.85, top - 2.5, 2.5)];
   b.body.add(loftGeometry(rings), COLORS.icc);
   for (let k = 0; k < rings.length - 1; k++) {
-    litFaces(b, rings[k]!, rings[k + 1]!, COOL, k === 0 ? 0.42 : 0.38, 0.28, (face) => {
-      if (face.bl.distanceTo(face.br) > 3) faceStripes(b, face, k < 2 ? 4 : 3, 0.15, 0xe8f0ff, 0.85);
+    // Dark glass on the shaft, where the light text runs down the front; the flared base and the crown stay lit.
+    const shaft = k === 1 || k === 2;
+    litFaces(b, rings[k]!, rings[k + 1]!, shaft ? DARK_GLASS : COOL, shaft ? 0.16 : k === 0 ? 0.42 : 0.38, shaft ? 0.12 : 0.28, (face) => {
+      if (shaft && facesFront(face)) return;
+      if (face.bl.distanceTo(face.br) > 3) faceStripes(b, face, k < 2 ? 4 : 3, 0.15, 0xe8f0ff, shaft ? 0.5 : 0.85);
     });
   }
-  // The scrolling light text, on the shaft below the crown.
-  b.marquee?.("ICC", rings[1]!, rings[2]!, MARQUEE.icc.bottom, MARQUEE.icc.phase);
+  // The light text, stacked down the front of the shaft below the crown.
+  const T = MARQUEE.icc;
+  b.marquee?.("ICC", [rings[1]!, rings[2]!, rings[3]!], T.bottom, T.top, T.color, T.phase);
   // Light up the four notches, and round the sail.
   const notches = [2, 5, 8, 11].map((i) => i);
-  for (const i of notches) litEdge(b.glow, rings[1]![i]!, rings[3]![i]!, 0.22, 0xe8f0ff, 0.9);
+  for (const i of notches) litEdge(b.glow, rings[1]![i]!, rings[3]![i]!, 0.22, 0xe8f0ff, 0.7);
   // The sloping sail of the crown catches the light: a glow over its top, brightest at its high back edge.
   const sail = rings[5]!;
   const sc = sail.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / sail.length);
@@ -888,4 +947,142 @@ export function peninsulaHotel(b: Builder, x: number, z: number): BuildingRecord
   pad(x - 0.7, tz - 0.2, x + 0.7, tz + 0.2);
   for (const sx of [-1, 1]) b.glow.gem(x + sx * 3.9, deckY + 0.3, tz + 3.2, 0.25, sx < 0 ? 0xe0463c : 0x3fd36a);
   return { kind: "landmark", name: "The Peninsula", x, z, halfWidth: 9.3, height: deckY };
+}
+
+// --- The Center (中環中心), Sheung Wan ---------------------------------------------------------
+
+/**
+ * The Center: a slim square tower with cut corners, a stepped top under a short pyramid, and a tall mast. At
+ * night it is known for the neon lines round every few floors, which slowly change colour (`CENTER_NEON`); the
+ * glass between them is dark.
+ */
+export function theCenter(b: Builder, x: number, z: number): BuildingRecord {
+  const plan = chamferedSquare(4.4, 0.8);
+  const at = (y: number, s: number): THREE.Vector3[] => ring(plan, y, s, x, z);
+  podium(b, x, z, 11, 3, 11, COLORS.stone);
+  const shaft = [at(3, 1), at(34, 1)];
+  const crown = [at(34, 1), at(34.3, 0.86), at(36.5, 0.86), at(36.8, 0.7), at(38.6, 0.7), at(38.9, 0.5), at(40.2, 0.5), at(41.6, 0.12)];
+  b.body.add(loftGeometry(shaft, false), COLORS.landmark);
+  b.body.add(loftGeometry(crown), COLORS.roofMetal);
+  litFaces(b, shaft[0]!, shaft[1]!, DARK_GLASS, 0.13, 0.1, undefined, 1);
+  // Neon round every 1.6 units of the shaft, then round each step of the top.
+  for (let y = 4.4; y < 34; y += 1.6) b.neon?.(pushOut(at(y, 1), 0.1));
+  for (const r of [crown[2]!, crown[4]!, crown[6]!]) b.neon?.(pushOut(r, 0.08));
+  b.body.add(prim.cyl(0.05, 0.16, 8.4, 4), COLORS.metal, { x, y: 41.6 + 4.2, z });
+  litEdge(b.glow, v(x, 41.6, z), v(x, 50, z), 0.14, WARM_WHITE, 0.7);
+  b.glow.gem(x, 50, z, 0.32, 0xe0463c);
+  mirrorColumn(b, x, z + 4.4, [12, 24], GOLD, 1.1);
+  return { kind: "landmark", name: "The Center", x, z, halfWidth: 5.5, height: 50 };
+}
+
+// --- Hong Kong Convention and Exhibition Centre (會展), Wan Chai --------------------------------
+
+/**
+ * The Convention and Exhibition Centre on the Wan Chai waterfront: a low, wide glass hall on the reclamation that
+ * juts into the harbour, under a curved roof of two great wings that sweep up from its ends, the larger to the
+ * east. The glass is lit from inside and the roof's edges are lines of white light.
+ *
+ * Built in world coordinates: `front` and `back` are matching points along its front (by the water) and back
+ * edges, west to east is not assumed, only that they run the same way.
+ */
+export function conventionCentre(b: Builder, front: readonly THREE.Vector3[], back: readonly THREE.Vector3[]): BuildingRecord {
+  const n = front.length;
+  const wall = 3.2;
+  // The hall: one prism from the front and back outlines.
+  const outline = [...front, ...[...back].reverse()];
+  // The plans of every other building wind clockwise seen from above (negative area in x, z); match them.
+  const area = outline.reduce((sum, p, i) => sum + p.x * outline[(i + 1) % outline.length]!.z - outline[(i + 1) % outline.length]!.x * p.z, 0);
+  if (area > 0) outline.reverse();
+  b.body.add(loftGeometry([outline.map((p) => p.clone().setY(0)), outline.map((p) => p.clone().setY(wall))]), 0x3a4256);
+
+  // Points across the building (u from 0 to 1, from the first to the last point) and back from the front edge.
+  const across = (line: readonly THREE.Vector3[], u: number): THREE.Vector3 => {
+    const f = u * (n - 1);
+    const i = Math.min(n - 2, Math.floor(f));
+    return line[i]!.clone().lerp(line[i + 1]!, f - i);
+  };
+  const out = front.map((p, i) => p.clone().sub(back[i]!).setY(0).normalize());
+  const outAt = (u: number): THREE.Vector3 => across(out, u).normalize();
+  // Which end is east (smaller x): the big wing goes there.
+  const eastFirst = front[0]!.x < front[n - 1]!.x;
+  const wings = [
+    { from: 0, to: 0.62, rise: 6.2, over: 2.4 },
+    { from: 0.52, to: 1, rise: 3.8, over: 1.6 },
+  ].map((w) => (eastFirst ? w : { ...w, from: 1 - w.to, to: 1 - w.from }));
+
+  const SEG = 10;
+  const DEPTH = 3;
+  const roofColor = 0x5c6474;
+  for (const w of wings) {
+    const grid: THREE.Vector3[][] = [];
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG;
+      const u = w.from + (w.to - w.from) * t;
+      const lift = Math.pow(Math.sin(Math.PI * t), 0.8);
+      const col: THREE.Vector3[] = [];
+      for (let j = 0; j <= DEPTH; j++) {
+        const s = j / DEPTH;
+        // The front edge overhangs the glass and is the highest; the roof falls away towards the back.
+        const p = across(front, u).lerp(across(back, u), s * 0.92);
+        if (s === 0) p.addScaledVector(outAt(u), w.over * lift);
+        p.y = wall + 0.3 + w.rise * lift * (1 - 0.55 * s * s);
+        col.push(p);
+      }
+      grid.push(col);
+    }
+    const g = new THREE.BufferGeometry();
+    const pos: number[] = [];
+    const tri = (a: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
+      // Both sides: the camera sees the top from above and the underside from the water's edge.
+      pos.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z, a.x, a.y, a.z, d.x, d.y, d.z, c.x, c.y, c.z);
+    };
+    for (let i = 0; i < SEG; i++) {
+      for (let j = 0; j < DEPTH; j++) {
+        tri(grid[i]![j]!, grid[i + 1]![j]!, grid[i + 1]![j + 1]!);
+        tri(grid[i]![j]!, grid[i + 1]![j + 1]!, grid[i]![j + 1]!);
+      }
+    }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    b.body.add(g, roofColor);
+    // A faint glow over the roof, so its curve reads at night, and white light along its front edge and ends.
+    for (let i = 0; i < SEG; i++) {
+      const a = grid[i]![0]!.clone().setY(grid[i]![0]!.y + 0.05);
+      const c = grid[i + 1]![0]!.clone().setY(grid[i + 1]![0]!.y + 0.05);
+      const d = grid[i + 1]![DEPTH]!.clone().setY(grid[i + 1]![DEPTH]!.y + 0.05);
+      const e = grid[i]![DEPTH]!.clone().setY(grid[i]![DEPTH]!.y + 0.05);
+      b.glow.quad(a, c, d, e, COOL, [0.16, 0.16, 0.04, 0.04]);
+      litEdge(b.glow, grid[i]![0]!, grid[i + 1]![0]!, 0.34, WHITE, 1);
+    }
+    for (const end of [0, SEG]) for (let j = 0; j < DEPTH; j++) litEdge(b.glow, grid[end]![j]!, grid[end]![j + 1]!, 0.2, WHITE, 0.7);
+    b.show?.ring(grid.map((col) => col[0]!), 0.26);
+  }
+
+  // The glass front, lit from inside, from the ground up to the underside of the roof, with two floor lines.
+  const roofAt = (u: number): number => {
+    let y = wall;
+    for (const w of wings) {
+      if (u < w.from || u > w.to) continue;
+      const t = (u - w.from) / (w.to - w.from);
+      y = Math.max(y, wall + 0.3 + w.rise * Math.pow(Math.sin(Math.PI * t), 0.8) - 0.25);
+    }
+    return y;
+  };
+  const GL = 16;
+  for (let i = 0; i < GL; i++) {
+    const u0 = i / GL;
+    const u1 = (i + 1) / GL;
+    const a = across(front, u0).addScaledVector(outAt(u0), 0.05);
+    const c = across(front, u1).addScaledVector(outAt(u1), 0.05);
+    const h0 = roofAt(u0);
+    const h1 = roofAt(u1);
+    b.glow.quad(a.clone().setY(0.2), c.clone().setY(0.2), c.clone().setY(h1), a.clone().setY(h0), 0x9fb0d8, [0.3, 0.3, 0.12, 0.12]);
+    // Mullions: thin lines up the glass, so it reads as a glass wall and not a solid one.
+    litEdge(b.glow, a.clone().setY(0.3), a.clone().setY(h0 - 0.15), 0.08, WARM_WHITE, 0.45);
+    for (const fy of [1.4, 2.8]) litEdge(b.glow, a.clone().setY(fy), c.clone().setY(fy), 0.12, WARM, 0.55);
+    if (i % 4 === 1) b.mirror({ x: a.x, y: 1.5, z: a.z, width: 1.4, color: 0xeaf0ff, strength: 0.7, always: true });
+  }
+  const centre = outline.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / outline.length);
+  const width = front[0]!.distanceTo(front[n - 1]!);
+  return { kind: "landmark", name: "Convention and Exhibition Centre", x: centre.x, z: centre.z, halfWidth: width / 2, height: wall + 0.3 + 6.2 };
 }

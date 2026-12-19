@@ -32,7 +32,7 @@ Add `?stats` to the address to show a dim draw-call and triangle readout.
 ## Performance rules (target: Surface Laptop 4, integrated GPU)
 
 - Merge or instance anything repeated. Windows, lamp bulbs, clock faces, hill lights and far-shore lamps are merged into one `glow` mesh. Tree lights are one `InstancedMesh`.
-- Keep the draw-call count at or below about 20 and the triangle count at or below about 120,000 (review 3 budget about 24: 21 and 117,115 in the default view after review 4; 22 with the Symphony on or fireworks running, 24 with the tree show and drones, 26 only with all three shows on at once). Report both after any change to the scene (`harbour.stats()` in the console, or `?stats`).
+- Keep the draw-call count at or below about 20 and the triangle count at or below about 120,000 (review 3 budget about 24: 21 and 116,801 in the default view after review 5; 22 with the Symphony on or fireworks running, 24 with the tree show and drones, 26 only with all three shows on at once). Report both after any change to the scene (`harbour.stats()` in the console, or `?stats`).
 - Cap the pixel ratio (`MAX_PIXEL_RATIO` in config). Draw only when something changed (Session 1) or when something is moving (Session 2; since review 2 the Wheel always turns, so every frame). `OrbitControls` calls its own `update()` inside input handlers, so redraw from its `change` event, not only from the frame loop.
 - Test input with real events (the wheel, the mouse), not by setting camera values: a zoom that changes the camera but is not drawn passes a value check and fails a pixel check.
 - Additive materials use `forceSinglePass`, otherwise each one is drawn twice.

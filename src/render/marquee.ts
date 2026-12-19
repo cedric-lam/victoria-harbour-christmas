@@ -1,184 +1,177 @@
 import * as THREE from "three";
-import { CAMERA, MARQUEE } from "./config";
+import { MARQUEE } from "./config";
 import { FestiveMode, type FestiveBatch } from "./festive-lights";
-import { MARQUEE_ROWS, marqueeStrip, type MarqueeColumn } from "./marquee-font";
+import { blankRows, MARQUEE_COLUMNS, stackedRows, type MarqueeRow } from "./marquee-font";
 
 /**
- * Scrolling light text round Two IFC and ICC, as on the harbour's towers at Christmas: a band of LEDs wrapped
- * round each tower, with "聖誕快樂", "MERRY XMAS" and "I ♥ HK" running sideways round it, one after another. The
- * text moves smoothly (each LED fades from one column's letter to the next), slowly, and nothing flashes.
+ * Light text down the harbour faces of Two IFC and ICC, as the real towers show it: large characters stacked one
+ * above the next ("聖", "誕", "快", "樂"), drawn by the facade's own horizontal LED strips on the dark glass. A
+ * page holds still for a few seconds, then the whole column glides up to the next page: 聖誕快樂, MERRY, XMAS,
+ * I ♥ HK. While it moves, each LED row fades from one row of the text to the next, so it slides smoothly and
+ * nothing flashes.
  *
- * The LEDs are bulbs in the festive points layer, so the bands cost no draw call of their own. Each frame the
- * band works out every LED's colour on the CPU (about two thousand of them) and uploads just that part of the
- * layer's colour buffer.
+ * The LEDs are points in the festive lights layer, drawn as short horizontal bars, so the text costs no draw call
+ * of its own. Each frame works out every LED's colour on the CPU (about two thousand) and uploads only that part
+ * of the layer's colour buffer.
  */
 
-/** Where a band goes: the tower's outline at each LED row, in world space, top row first. */
+/** Where the text goes on one tower: its LEDs in world space, row by row from the top, left to right. */
 export interface MarqueeBand {
   readonly name: string;
-  readonly rows: readonly (readonly THREE.Vector3[])[];
-  /** Seconds into the loop of messages at time 0, so the two towers show different messages. */
+  readonly leds: readonly (readonly THREE.Vector3[])[];
+  /** Centre-to-centre distances, in world units, across and down. */
+  readonly columnPitch: number;
+  readonly rowPitch: number;
+  readonly color: number;
+  /** Seconds into the loop at time 0, so the two towers show different pages. */
   readonly phase: number;
+}
+
+interface Segment {
+  /** When this page's hold starts, in the loop, and where the column is while it holds. */
+  readonly at: number;
+  readonly stop: number;
+  /** How far the column then moves to the next page, in rows, and how long that takes. */
+  readonly distance: number;
+  readonly move: number;
 }
 
 interface BandLeds {
   readonly start: number;
-  readonly columns: number;
+  readonly rows: number;
   readonly phase: number;
+  readonly stack: readonly MarqueeRow[];
+  readonly colors: readonly THREE.Color[];
+  readonly unlit: THREE.Color;
 }
 
-/** A point `share` of the way round a closed outline, by length, and the outline's direction there. */
-function around(ring: readonly THREE.Vector3[], share: number): { p: THREE.Vector3; t: THREE.Vector3 } {
-  const n = ring.length;
-  const lengths = ring.map((p, i) => p.distanceTo(ring[(i + 1) % n]!));
-  const total = lengths.reduce((a, b) => a + b, 0);
-  let target = (((share % 1) + 1) % 1) * total;
-  for (let i = 0; i < n; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % n]!;
-    if (target <= lengths[i]! || i === n - 1) {
-      const f = lengths[i]! > 0 ? Math.min(1, target / lengths[i]!) : 0;
-      return { p: a.clone().lerp(b, f), t: b.clone().sub(a).normalize() };
-    }
-    target -= lengths[i]!;
+/** The loop of pages for one colour: the rows of every page, where each page sits, and the timing. */
+function layout(color: number): { stack: MarqueeRow[]; segments: Segment[]; loop: number } {
+  const M = MARQUEE;
+  const stack: MarqueeRow[] = [];
+  const stops: number[] = [];
+  for (const page of M.pages) {
+    const rows = stackedRows(page.text, color, M.heartColor, M.glyphGap);
+    // The column's top row when this page is centred in the window.
+    stops.push(stack.length + Math.round((rows.length - M.windowRows) / 2));
+    stack.push(...rows, ...blankRows(M.pageGap));
   }
-  return { p: ring[0]!.clone(), t: new THREE.Vector3(1, 0, 0) };
-}
-
-function perimeter(ring: readonly THREE.Vector3[]): number {
-  return ring.reduce((sum, p, i) => sum + p.distanceTo(ring[(i + 1) % ring.length]!), 0);
+  const L = stack.length;
+  const segments: Segment[] = [];
+  let at = 0;
+  stops.forEach((stop, i) => {
+    const next = stops[(i + 1) % stops.length]!;
+    const distance = (((next - stop) % L) + L) % L || L;
+    const move = distance / M.rowsPerSecond;
+    segments.push({ at, stop, distance, move });
+    at += M.holdSeconds + move;
+  });
+  return { stack, segments, loop: at };
 }
 
 export class Marquee {
-  readonly strip: MarqueeColumn[];
   private readonly bands: BandLeds[] = [];
+  private readonly segments: Segment[];
+  private readonly loop: number;
   private readonly count: number;
   private readonly first: number;
   private colors: THREE.BufferAttribute | null = null;
-  private lastOffset = NaN;
-  private readonly base = new THREE.Color();
-  private readonly frame = new THREE.Color();
-  private readonly colorCache: THREE.Color[];
+  private lastTime = NaN;
 
   constructor(batch: FestiveBatch, specs: readonly MarqueeBand[]) {
     const M = MARQUEE;
-    this.strip = marqueeStrip(M.messages, M.heartColor, M.gapColumns);
-    this.colorCache = this.strip.map((c) => new THREE.Color(c.color));
-    this.base.set(M.unlitColor).multiplyScalar(M.unlit);
-    this.frame.set(M.frameColor).multiplyScalar(M.frame);
-    const az = (CAMERA.azimuthDeg * Math.PI) / 180;
-    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
-    const toCamera = new THREE.Vector3(Math.sin(az), 0, Math.cos(az));
+    // Every page has the same layout whatever its colour, so the timing is shared.
+    const shared = layout(0xffffff);
+    this.segments = shared.segments;
+    this.loop = shared.loop;
     this.first = batch.count;
     for (const spec of specs) {
-      const mid = spec.rows[Math.floor(spec.rows.length / 2)]!;
-      const columns = Math.round(perimeter(mid) / M.cell);
-      const centre = mid.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / mid.length);
-      // Start (and so join the loop of text) at the back, away from the camera, and run round the way that reads
-      // left to right on the side facing it.
-      let back = 0;
-      let front = 0;
-      let backDot = Infinity;
-      let frontDot = -Infinity;
-      for (let k = 0; k < 64; k++) {
-        const d = around(mid, k / 64).p.sub(centre).dot(toCamera);
-        if (d < backDot) [backDot, back] = [d, k / 64];
-        if (d > frontDot) [frontDot, front] = [d, k / 64];
-      }
-      const sense = around(mid, front).t.dot(right) > 0 ? 1 : -1;
+      const { stack } = layout(spec.color);
       const start = batch.count;
-      for (let k = 0; k < columns; k++) {
-        const share = back + (sense * (k + 0.5)) / columns;
-        spec.rows.forEach((ring, r) => {
-          const { p } = around(ring, share);
-          const c = ring.reduce((a, q) => a.add(q), new THREE.Vector3()).multiplyScalar(1 / ring.length);
-          const out = p.clone().sub(c).setY(0).normalize();
-          p.addScaledVector(out, M.standOff);
-          batch.bulb(p.x, p.y, p.z, M.cell * M.ledSize, 0x000000, 1, FestiveMode.led, 0, 0, r);
-        });
-      }
-      this.bands.push({ start, columns, phase: spec.phase });
+      // Each LED is drawn one column pitch wide and `barShare` of a row tall: its neighbours along the row touch,
+      // so a lit row is a continuous strip, with a dark gap to the row below.
+      const bar = Math.min(1, (M.barShare * spec.rowPitch) / spec.columnPitch);
+      for (const row of spec.leds) for (const p of row) batch.bulb(p.x, p.y, p.z, spec.columnPitch / 2, 0x000000, 1, FestiveMode.led, 0, bar);
+      this.bands.push({
+        start,
+        rows: spec.leds.length,
+        phase: spec.phase,
+        stack,
+        colors: stack.map((r) => new THREE.Color(r.color).multiplyScalar(M.brightness)),
+        unlit: new THREE.Color(spec.color).multiplyScalar(M.unlit),
+      });
     }
     this.count = batch.count - this.first;
   }
 
-  /** How many LEDs, in all bands. */
+  /** How many LEDs, on both towers. */
   get ledCount(): number {
     return this.count;
   }
 
-  /** The strip's length in columns, and how long one loop of all the messages takes. */
+  /** How long one round of all the pages takes. */
   get loopSeconds(): number {
-    return this.strip.length / MARQUEE.speed;
+    return this.loop;
   }
 
-  /** Call once the festive layer is built: the bands write into its colour buffer. */
+  /** Call once the festive layer is built: the text writes into its colour buffer. */
   attach(colors: THREE.BufferAttribute): void {
     colors.setUsage(THREE.DynamicDrawUsage);
     this.colors = colors;
   }
 
-  /**
-   * Which message a band is showing on the side facing the camera, at `time`: for the dev tools. "" in the gap
-   * between messages.
-   */
-  messageAt(band: number, time: number): string {
-    const b = this.bands[band]!;
-    const S = this.strip.length;
-    const centre = Math.floor(time * MARQUEE.speed + b.phase * MARQUEE.speed + b.columns / 2);
-    let k = ((centre % S) + S) % S;
-    for (const m of MARQUEE.messages) {
-      const len = this.messageLength(m.text);
-      if (k < len) return m.text;
-      k -= len + MARQUEE.gapColumns;
-      if (k < 0) return "";
+  /** The column's top row at `time` (fractional while it scrolls), and the page it is on or leaving. */
+  private position(time: number, phase: number): { row: number; page: number; moving: boolean } {
+    const t = ((((time + phase) % this.loop) + this.loop) % this.loop);
+    for (let i = this.segments.length - 1; i >= 0; i--) {
+      const s = this.segments[i]!;
+      if (t < s.at) continue;
+      const into = t - s.at - MARQUEE.holdSeconds;
+      if (into <= 0) return { row: s.stop, page: i, moving: false };
+      const f = Math.min(1, into / s.move);
+      const eased = f * f * (3 - 2 * f);
+      return { row: s.stop + eased * s.distance, page: eased < 0.5 ? i : (i + 1) % this.segments.length, moving: true };
     }
-    return "";
+    return { row: this.segments[0]!.stop, page: 0, moving: false };
   }
 
-  private messageLength(text: string): number {
-    return marqueeStrip([{ text, color: 0 }], 0, 0).length;
+  /** The message the tower shows at `time`, for the dev tools: the page nearest the middle of the column. */
+  messageAt(band: number, time: number): string {
+    const b = this.bands[band];
+    if (!b) return "";
+    return MARQUEE.pages[this.position(time, b.phase).page]!.message;
   }
 
   update(time: number): void {
     const attr = this.colors;
-    if (!attr) return;
-    const offset = time * MARQUEE.speed;
-    if (offset === this.lastOffset) return;
-    this.lastOffset = offset;
+    if (!attr || time === this.lastTime) return;
+    this.lastTime = time;
     const out = attr.array as Float32Array;
-    const S = this.strip.length;
-    const R = MARQUEE_ROWS + 2;
-    const M = MARQUEE;
+    const C = MARQUEE_COLUMNS;
     for (const b of this.bands) {
-      const shift = offset + b.phase * M.speed;
-      for (let k = 0; k < b.columns; k++) {
-        const s = k + shift;
-        const i0 = Math.floor(s);
-        const f = s - i0;
-        const a = ((i0 % S) + S) % S;
-        const c = (a + 1) % S;
-        const colA = this.strip[a]!;
-        const colB = this.strip[c]!;
-        const ca = this.colorCache[a]!;
-        const cb = this.colorCache[c]!;
-        for (let r = 0; r < R; r++) {
-          const j = (b.start + k * R + r) * 3;
-          if (r === 0 || r === R - 1) {
-            out[j] = this.frame.r;
-            out[j + 1] = this.frame.g;
-            out[j + 2] = this.frame.b;
-            continue;
-          }
-          const wa = colA.on[r - 1] ? 1 - f : 0;
-          const wb = colB.on[r - 1] ? f : 0;
-          out[j] = this.base.r + (ca.r * wa + cb.r * wb) * M.brightness;
-          out[j + 1] = this.base.g + (ca.g * wa + cb.g * wb) * M.brightness;
-          out[j + 2] = this.base.b + (ca.b * wa + cb.b * wb) * M.brightness;
+      const L = b.stack.length;
+      const s = this.position(time, b.phase).row;
+      const i0 = Math.floor(s);
+      const f = s - i0;
+      for (let j = 0; j < b.rows; j++) {
+        const ia = (((i0 + j) % L) + L) % L;
+        const ib = (ia + 1) % L;
+        const ra = b.stack[ia]!;
+        const rb = b.stack[ib]!;
+        const ca = b.colors[ia]!;
+        const cb = b.colors[ib]!;
+        for (let c = 0; c < C; c++) {
+          const wa = ra.on[c] ? 1 - f : 0;
+          const wb = rb.on[c] ? f : 0;
+          const k = (b.start + j * C + c) * 3;
+          out[k] = b.unlit.r + ca.r * wa + cb.r * wb;
+          out[k + 1] = b.unlit.g + ca.g * wa + cb.g * wb;
+          out[k + 2] = b.unlit.b + ca.b * wa + cb.b * wb;
         }
       }
     }
-    attr.clearUpdateRanges();
+    // The renderer uploads the ranges added since the last frame and then clears them, so other writers into
+    // this buffer (The Center's neon) can add their own.
     attr.addUpdateRange(this.first * 3, this.count * 3);
     attr.needsUpdate = true;
   }

@@ -22,6 +22,9 @@ import { Sleigh, Tram, Wheel } from "./movers";
 import { DroneShow } from "./drone-show";
 import { buildFestiveLights, FestiveBatch, type FestiveLights } from "./festive-lights";
 import { Marquee } from "./marquee";
+import { CenterNeon } from "./center-neon";
+import { twoIfcHalfWidthAt } from "./landmarks";
+import { ISLAND_SHORE } from "./shore";
 import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
 import { Symphony } from "./symphony";
 import { Fireworks, type FireworkEvent } from "./fireworks";
@@ -52,6 +55,7 @@ export interface HarbourParts {
   readonly festive: FestiveLights;
   /** Scrolling light text round Two IFC and ICC, drawn in the festive layer. */
   readonly marquee: Marquee;
+  readonly centerNeon: CenterNeon;
   /** Everything small that moves (boats, the Wheel, the sleigh, the tram), in three shared meshes. */
   readonly dynamic: DynamicLayers;
   readonly fleet: Fleet;
@@ -137,6 +141,7 @@ export class HarbourScene {
     routeTwinklingWindows(null);
     this.festiveMotifs = skyline.festiveMotifs;
     const marquee = new Marquee(festiveBatch, skyline.marquees);
+    const centerNeon = new CenterNeon(festiveBatch, skyline.neons);
     const promenade: Promenade = buildPromenade(glow);
     // Christmas strings along both waterfronts, and the light display beside the Wheel.
     kowloonStrings(twinkleBatch, promenade.lamps);
@@ -160,7 +165,20 @@ export class HarbourScene {
     const drones = new DroneShow();
     const tram = new Tram(dynamic, skyline.tramTrack);
     const symphony = new Symphony(skyline.show);
-    const fireworks = new Fireworks();
+    // Two IFC and two Wan Chai rooftops near Central Plaza join the fireworks.
+    const twoIfcRecord = skyline.records.find((r) => r.name === "Two IFC")!;
+    const plaza = skyline.records.find((r) => r.name === "Central Plaza")!;
+    const rooftops = [-1, 1].flatMap((side) => {
+      const near = skyline.records
+        .filter((r) => r.side === "island" && (r.kind === "tower" || r.kind === "high") && side * (r.x - plaza.x) > 7)
+        .filter((r) => Math.hypot(r.x - plaza.x, r.z - plaza.z) < 30 && r.height < plaza.height - 8)
+        .sort((a, c) => c.height - a.height);
+      return near.length ? [new THREE.Vector3(near[0]!.x, near[0]!.height, near[0]!.z)] : [];
+    });
+    const fireworks = new Fireworks({
+      twoIfc: { x: twoIfcRecord.x, z: twoIfcRecord.z, heading: ISLAND_SHORE.headingAt(twoIfcRecord.x), halfWidthAt: twoIfcHalfWidthAt },
+      rooftops,
+    });
 
     const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];
     const waterLight = buildWaterLight({
@@ -195,6 +213,7 @@ export class HarbourScene {
     this.disposables.push(twinkle.mesh.geometry, twinkle.material);
     const festive = buildFestiveLights(festiveBatch);
     marquee.attach(festive.points.geometry.getAttribute("color") as THREE.BufferAttribute);
+    centerNeon.attach(festive.points.geometry.getAttribute("color") as THREE.BufferAttribute);
     this.disposables.push(festive.points.geometry, festive.material);
     for (const layer of [dynamic.body, dynamic.glow, dynamic.water]) {
       layer.finish();
@@ -254,6 +273,7 @@ export class HarbourScene {
       twinkle,
       festive,
       marquee,
+      centerNeon,
       dynamic,
       fleet,
       wheel,
@@ -351,6 +371,7 @@ export class HarbourScene {
     p.twinkle.update(this.ambientTime);
     p.festive.update(this.ambientTime);
     p.marquee.update(this.ambientTime);
+    p.centerNeon.update(this.ambientTime);
     p.wheel.update(this.time);
     p.sleigh.update(this.time);
     p.tram.update(this.time);

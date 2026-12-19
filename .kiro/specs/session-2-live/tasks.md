@@ -50,6 +50,13 @@
   - [x] 10.4 Skill file palette wording amended (no visual change)
   - [x] 10.5 Real input: defaults, all three messages seen on both towers, boat check, drags and wheel toggle nothing, reduced motion freezes the text; draw calls unchanged
   - _Requirements: R17, R18_
+- [x] 11. Vertical text, tower fireworks, Island landmarks (review 5)
+  - [x] 11.1 Text stacked down the front of ICC and Two IFC in LED strips on dark glass; backing panel removed; pages hold then scroll up
+  - [x] 11.2 Two IFC crown glow; fan fireworks from its crown and sides; Wan Chai rooftop fans
+  - [x] 11.3 Central Plaza restyled; Convention and Exhibition Centre; The Center with colour-changing neon
+  - [x] 11.4 City unchanged apart from the new plots (`ghostBuilding`), checked building by building
+  - [x] 11.5 Real input: defaults, all messages on both towers, fireworks with fans, boat check, proportions, landmarks, framing, `?map`
+  - _Requirements: R19, R20, R21, R22_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

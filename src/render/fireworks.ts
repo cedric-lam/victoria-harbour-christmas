@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA, FIREWORKS, WORLD } from "./config";
+import { CAMERA, FIREWORKS, TOWER_FIREWORKS, WORLD } from "./config";
 import { harbourMidZ } from "./shore";
 import { Rng } from "./rng";
 
@@ -10,11 +10,15 @@ import { Rng } from "./rng";
  * is mirrored on the water below it. It is one `THREE.Points` mesh and one draw call: every particle's path is
  * worked out in the vertex shader from the show's clock, so a frame sets one uniform.
  *
+ * Two IFC joins in (review 5): fans of streaks from its crown and from both sides at ten heights, longer lower
+ * down, so they draw a Christmas tree round the tower, and two Wan Chai towers near Central Plaza fire small gold
+ * fans from their roofs. They are more points in the same mesh.
+ *
  * The show lists its launches and bursts as events, so the music box can play a soft thump and crackle for each
  * one while the music is on.
  */
 
-export type ShellKind = "peony" | "ring" | "palm" | "willow";
+export type ShellKind = "peony" | "ring" | "palm" | "willow" | "fan";
 
 export interface Shell {
   readonly launch: number;
@@ -24,9 +28,36 @@ export interface Shell {
   readonly z: number;
   readonly kind: ShellKind;
   readonly color: number;
+  /** Fans start on a building, this high; shells start on the water. */
+  readonly y?: number;
 }
 
-const KIND_CODE: Record<ShellKind, number> = { peony: 0, ring: 1, palm: 2, willow: 3 };
+/** One streak of a fan: its direction (unit), speed and life. */
+interface Streak {
+  readonly dir: THREE.Vector3;
+  readonly speed: number;
+  readonly life: number;
+  readonly color: number;
+}
+
+/** A fan fired from a building: streaks that leave one point together. */
+interface Fan {
+  readonly shell: Shell;
+  readonly streaks: readonly Streak[];
+  readonly flash: number;
+  /** Only the crown and rooftop fans make a sound, so a salvo is not a clatter. */
+  readonly sound: boolean;
+}
+
+/** Where the buildings that join the show stand. */
+export interface TowerAnchors {
+  /** Two IFC's foot, and the half-width of its plan at a height. */
+  readonly twoIfc: { readonly x: number; readonly z: number; readonly heading: number; readonly halfWidthAt: (y: number) => number };
+  /** Rooftops in Wan Chai that fire small fans. */
+  readonly rooftops: readonly THREE.Vector3[];
+}
+
+const KIND_CODE: Record<ShellKind, number> = { peony: 0, ring: 1, palm: 2, willow: 3, fan: 4 };
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
@@ -69,16 +100,21 @@ const vertexShader = /* glsl */ `
       float life = aSpark.y;
       if (dt > 0.0 && dt < life) {
         float speed = aSpark.x;
-        // Willows hang in the air and fall slowly; the others open fast and fall faster.
-        float drag = kind > 2.5 ? 1.2 : 2.4;
-        float g = kind > 2.5 ? 2.6 : 4.2;
+        // Willows hang in the air and fall slowly; the others open fast and fall faster. Fans are streaks
+        // thrown from a building, which arc over and droop.
+        bool willow = kind > 2.5 && kind < 3.5;
+        bool fan = kind > 3.5;
+        float drag = fan ? 1.5 : willow ? 1.2 : 2.4;
+        float g = fan ? 4.0 : willow ? 2.6 : 4.2;
         float open = (1.0 - exp(-drag * dt)) / drag;
         p = burst + aDir * speed * open + vec3(0.0, -0.5 * g * dt * dt, 0.0);
         float fade = 1.0 - dt / life;
         // A gentle glitter on the gold willows only, slow enough not to flicker.
-        float glitter = kind > 2.5 ? 0.8 + 0.2 * sin(dt * 9.0 + aSeed * 40.0) : 1.0;
-        alpha = pow(fade, 1.4) * glitter * (1.0 - aLag * 4.5);
-        size *= (0.7 + 0.3 * fade) * (1.0 - aLag * 3.0);
+        float glitter = willow ? 0.8 + 0.2 * sin(dt * 9.0 + aSeed * 40.0) : 1.0;
+        // A fan's streak has a long tail, so it draws a line of light; a burst's sparks only a short one.
+        float tail = fan ? 1.0 - aLag * 1.7 : 1.0 - aLag * 4.5;
+        alpha = pow(fade, fan ? 1.0 : 1.4) * glitter * tail;
+        size *= (0.7 + 0.3 * fade) * (fan ? 1.0 - aLag * 1.1 : 1.0 - aLag * 3.0);
       }
     } else {
       // A soft bloom at the moment of the burst, quickly gone.
@@ -162,6 +198,73 @@ function programme(): Shell[] {
   return shells;
 }
 
+/** The fans from the buildings: Two IFC's tree of light, and the Wan Chai rooftops. */
+function towerFans(anchors: TowerAnchors | undefined, finaleStart: number): Fan[] {
+  if (!anchors) return [];
+  const T = TOWER_FIREWORKS;
+  const fans: Fan[] = [];
+  const { x, z, heading, halfWidthAt } = anchors.twoIfc;
+  // The tower's own left-to-right direction: its sides are this way from its middle.
+  const across = { x: Math.cos(heading), z: -Math.sin(heading) };
+  const shell = (launch: number, px: number, py: number, pz: number, color: number): Shell => ({ launch, rise: 0, height: 0, x: px, y: py, z: pz, kind: "fan", color });
+  // Directions in the plane of the tower's face, tipped a little towards the camera so the fans read.
+  const dir = (dx: number, dy: number, dz = 0.12): THREE.Vector3 => new THREE.Vector3(dx, dy, dz).normalize();
+  // The last salvos go with the finale's waves, whenever those fall.
+  const times = T.twoIfcAt.map((t, i, all) => (i >= all.length - 2 ? finaleStart + (i - (all.length - 2)) * 2 * FIREWORKS.finaleWaveGap : t));
+  for (const t0 of times) {
+    // The crown: a fan of red and gold opening upwards.
+    const C = T.crown;
+    fans.push({
+      shell: shell(t0, x, C.y, z, C.colors[0]!),
+      flash: 34,
+      sound: true,
+      streaks: Array.from({ length: C.streaks }, (_, i) => {
+        const a = ((-C.spread + (2 * C.spread * i) / (C.streaks - 1)) * Math.PI) / 180;
+        return { dir: dir(Math.sin(a), Math.cos(a)), speed: C.speed, life: C.life, color: C.colors[i % C.colors.length]! };
+      }),
+    });
+    // The sides, from the top down: short streaks high up, long ones low down.
+    T.sideLevels.forEach((y, level) => {
+      const share = level / (T.sideLevels.length - 1);
+      const speed = T.sideSpeed[0] + (T.sideSpeed[1] - T.sideSpeed[0]) * share;
+      for (const side of [-1, 1]) {
+        fans.push({
+          shell: shell(t0 + level * T.cascade, x + across.x * side * (halfWidthAt(y) + 0.3), y, z + across.z * side * (halfWidthAt(y) + 0.3), T.sideColors[0]!),
+          flash: 12,
+          sound: false,
+          streaks: T.sideAngles.map((deg, k) => {
+            const a = (deg * Math.PI) / 180;
+            return { dir: dir(side * Math.cos(a), Math.sin(a)), speed: speed * (1 - k * 0.06), life: T.sideLife, color: T.sideColors[(k + level) % T.sideColors.length]! };
+          }),
+        });
+      }
+    });
+  }
+  // Wan Chai: small gold fans off two rooftops near Central Plaza, one just after the other.
+  const R = T.rooftop;
+  const roofTimes = T.rooftopAt.map((t, i, all) => (i >= all.length - 2 ? finaleStart + FIREWORKS.finaleWaveGap * (0.5 + (i - (all.length - 2)) * 1.5) : t));
+  for (const t0 of roofTimes) {
+    anchors.rooftops.forEach((roof, k) => {
+      fans.push({
+        shell: shell(t0 + k * 0.4, roof.x, roof.y + 0.4, roof.z, R.color),
+        flash: 22,
+        sound: true,
+        streaks: Array.from({ length: R.streaks }, (_, i) => {
+          const a = ((-R.spread + (2 * R.spread * i) / (R.streaks - 1)) * Math.PI) / 180;
+          return { dir: dir(Math.sin(a), Math.cos(a), 0.08), speed: R.speed, life: R.life, color: i % 3 === 1 ? 0xfff2d8 : R.color };
+        }),
+      });
+    });
+  }
+  return fans;
+}
+
+/** When the finale's first wave goes up. */
+function finaleStart(shells: readonly Shell[]): number {
+  const n = FIREWORKS.finaleWaves * FIREWORKS.finaleShellsPerWave;
+  return Math.min(...shells.slice(shells.length - n).map((s) => s.launch + s.rise));
+}
+
 export interface FireworkEvent {
   readonly kind: "launch" | "burst";
   readonly shell: Shell;
@@ -170,6 +273,8 @@ export interface FireworkEvent {
 export class Fireworks {
   readonly points: THREE.Points;
   readonly shells: Shell[];
+  /** Fans fired from Two IFC and the Wan Chai rooftops. */
+  readonly fanCount: number;
   readonly particleCount: number;
   readonly duration: number;
   private readonly material: THREE.ShaderMaterial;
@@ -180,9 +285,11 @@ export class Fireworks {
   private nextEvent = 0;
   private readonly events: { at: number; event: FireworkEvent }[];
 
-  constructor() {
+  constructor(anchors?: TowerAnchors) {
     const F = FIREWORKS;
     this.shells = programme();
+    const fans = towerFans(anchors, finaleStart(this.shells));
+    this.fanCount = fans.length;
     const rng = new Rng(77);
     const shell: number[] = [];
     const origin: number[] = [];
@@ -196,7 +303,7 @@ export class Fireworks {
     const push = (s: Shell, d: readonly number[], sp: readonly number[], col: number, m: number, tail = 0): void => {
       lag.push(tail);
       shell.push(s.launch, s.rise, s.height, KIND_CODE[s.kind]);
-      origin.push(s.x, WORLD.waterY, s.z);
+      origin.push(s.x, s.y ?? WORLD.waterY, s.z);
       dir.push(d[0]!, d[1]!, d[2]!);
       spark.push(sp[0]!, sp[1]!, sp[2]!, sp[3]!);
       c.set(col);
@@ -226,7 +333,7 @@ export class Fireworks {
             const a = i * 2.39996;
             d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
           }
-          const speed = F.speed[s.kind] * rng.range(0.85, 1.1);
+          const speed = F.speed[s.kind as Exclude<ShellKind, "fan">] * rng.range(0.85, 1.1);
           const life = (s.kind === "willow" ? 3.4 : 2.2) * rng.range(0.85, 1.15);
           const col = s.kind === "willow" ? 0xffc860 : rng.chance(0.15) ? 0xfff2d8 : s.color;
           const size = rng.range(F.sparkSize[0], F.sparkSize[1]);
@@ -234,6 +341,17 @@ export class Fireworks {
           // A short tail behind each spark (not on the reflection), so the burst opens in streaks of light.
           if (m === 0) for (const tail of [0.06, 0.12]) push(s, [d.x, d.y, d.z], [speed, life, size, 1], col, m, tail);
         }
+      }
+    }
+    const T = TOWER_FIREWORKS;
+    for (const fan of fans) {
+      const s = fan.shell;
+      push(s, [0, 0, 0], [0, 0, fan.flash, 2], s.color, 0);
+      for (const st of fan.streaks) {
+        const d = [st.dir.x, st.dir.y, st.dir.z];
+        for (const m of [0, 1]) push(s, d, [st.speed, st.life, T.headSize, 1], st.color, m);
+        // The streak: a tail of points behind its head, fainter and smaller the further back.
+        for (const tail of T.tail) push(s, d, [st.speed, st.life, T.headSize, 1], st.color, 0, tail);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -272,13 +390,15 @@ export class Fireworks {
     this.points.visible = false;
 
     const last = this.shells.reduce((m, s) => Math.max(m, s.launch + s.rise + (s.kind === "willow" ? 4 : 2.8)), 0);
-    this.duration = last;
-    this.events = this.shells
-      .flatMap((s) => [
+    const lastFan = fans.reduce((m, f) => Math.max(m, f.shell.launch + Math.max(...f.streaks.map((st) => st.life)) + 0.2), 0);
+    this.duration = Math.max(last, lastFan);
+    this.events = [
+      ...this.shells.flatMap((s) => [
         { at: s.launch, event: { kind: "launch" as const, shell: s } },
         { at: s.launch + s.rise, event: { kind: "burst" as const, shell: s } },
-      ])
-      .sort((a, b) => a.at - b.at);
+      ]),
+      ...fans.filter((f) => f.sound).map((f) => ({ at: f.shell.launch, event: { kind: "burst" as const, shell: f.shell } })),
+    ].sort((a, b) => a.at - b.at);
   }
 
   get isRunning(): boolean {

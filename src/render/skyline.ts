@@ -1,17 +1,19 @@
 import * as THREE from "three";
 import { CAMERA, COLORS, FESTIVE, MARQUEE, SIZES, WORLD } from "./config";
 import type { WindowLight } from "./facade";
-import { loftGeometry, placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
+import { placementAt, Shape, stripGeometry, VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { addGeneric, classify, type District } from "./buildings";
 import { hash3, type TwinkleBatch } from "./twinkle";
 import type { FestiveBatch, MotifKind } from "./festive-lights";
 import type { MarqueeBand } from "./marquee";
-import { MARQUEE_ROWS } from "./marquee-font";
+import { MARQUEE_COLUMNS } from "./marquee-font";
 import {
   bankOfChina,
   centralPlaza,
   cheungKongCenterII,
+  conventionCentre,
+  theCenter,
   culturalCentre,
   harbourCity,
   henderson,
@@ -25,7 +27,8 @@ import {
 } from "./landmarks";
 import { LANDMARK_PX, toWorld } from "./map";
 import { buildPeakTower } from "./peak-tower";
-import type { Rng } from "./rng";
+import { Rng } from "./rng";
+import { routeTwinklingWindows } from "./facade";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES, shoreSamples, type Shoreline } from "./shore";
 
 export type { BuildingKind, BuildingRecord } from "./building-kit";
@@ -61,6 +64,8 @@ export interface Skyline {
   readonly festiveMotifs: MotifKind[];
   /** The scrolling light-text bands on Two IFC and ICC. */
   readonly marquees: MarqueeBand[];
+  /** The Center's neon loops, in world space. */
+  readonly neons: THREE.Vector3[][];
 }
 
 interface Row {
@@ -200,6 +205,61 @@ const PLAZA_CLEAR = [
   { x: PLACES.tree.x, z: PLACES.tree.z, radius: 15 },
   { x: PLACES.clockTower.x, z: PLACES.clockTower.z, radius: 12 },
 ];
+/**
+ * Landmarks added after the city was laid out (review 5): the Convention Centre on the Wan Chai waterfront and
+ * The Center behind the Sheung Wan front row. Ordinary buildings on their plots are still worked out, so the
+ * random sequence of the rest of the city is exactly as before, but drawn nowhere (`ghostBuilding`).
+ */
+const CONVENTION = { x: toWorld(LANDMARK_PX.conventionCentre[0], LANDMARK_PX.conventionCentre[1]).x, halfWidth: 12.5, inland: [3.6, 15.5] as const };
+const THE_CENTER = { ...toWorld(LANDMARK_PX.theCenter[0], LANDMARK_PX.theCenter[1]), radius: 6 };
+function onLaterPlot(cx: number, inland: number, w: number, d: number, p: { x: number; z: number }): boolean {
+  if (Math.abs(cx - CONVENTION.x) < CONVENTION.halfWidth + w / 2 && inland - d / 2 < CONVENTION.inland[1] + 0.6) return true;
+  return Math.hypot(p.x - THE_CENTER.x, p.z - THE_CENTER.z) < THE_CENTER.radius + Math.max(w, d) * 0.55;
+}
+
+/** Works a building out exactly as `addGeneric` would, using up the same random numbers, and throws it away. */
+function ghostBuilding(b: Builder, w: number, d: number, kind: BuildingKind, h: number, district: District): void {
+  const ghost: Builder = {
+    ...b,
+    body: new Shape(),
+    glow: new VertexBatch(),
+    records: [],
+    windowLights: [],
+    festive: undefined,
+    twinkle: undefined,
+    show: undefined,
+    festiveMotifs: [],
+    mirror() {},
+  };
+  routeTwinklingWindows(null);
+  addGeneric(ghost, w, d, kind, h, district);
+  routeTwinklingWindows(b.twinkle ?? null);
+}
+
+/** Builds the later landmarks, each with its own random numbers. */
+function buildLaterLandmarks(b: Builder, nextGroup: () => void): void {
+  const own = b.rng;
+  b.side = "island";
+  // The Convention Centre follows the shore of the reclamation: its front 3.6 back from the water, 12 deep.
+  b.rng = new Rng(2215);
+  nextGroup();
+  placeAt(b, 0, 0, 0);
+  const xs = Array.from({ length: 9 }, (_, i) => CONVENTION.x - CONVENTION.halfWidth + (i / 8) * CONVENTION.halfWidth * 2);
+  const at = (x: number, inland: number): THREE.Vector3 => {
+    const p = ISLAND_SHORE.pointInland(x, inland);
+    return new THREE.Vector3(p.x, 0, p.z);
+  };
+  const hall = conventionCentre(b, xs.map((x) => at(x, CONVENTION.inland[0])), xs.map((x) => at(x, CONVENTION.inland[1])));
+  b.records.push({ ...hall, side: "island" });
+  // The Center stands square to the shore in front of it, like its neighbours.
+  b.rng = new Rng(2216);
+  nextGroup();
+  placeAt(b, THE_CENTER.x, THE_CENTER.z, ISLAND_SHORE.smoothHeadingAt(THE_CENTER.x));
+  const center = theCenter(b, 0, 0);
+  b.records.push({ ...center, x: b.originX, z: b.originZ, side: "island" });
+  b.rng = own;
+}
+
 function insidePlaza(x: number, z: number, size: number): boolean {
   return PLAZA_CLEAR.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + size * 0.5);
 }
@@ -213,6 +273,7 @@ export function buildSkyline(
 ): Skyline {
   const festiveMotifs: MotifKind[] = [];
   const marquees: MarqueeBand[] = [];
+  const neons: THREE.Vector3[][] = [];
   const body = new Shape();
   const windowLights: WindowLight[] = [];
   const show: ShowData = { rings: [], beams: [] };
@@ -243,33 +304,44 @@ export function buildSkyline(
     festive,
     festiveChance: 0,
     festiveMotifs,
-    marquee(name, lo, hi, bottom, phase) {
-      // One outline per LED row, top row first: the text rows and a frame row above and below them.
+    marquee(name, rings, bottom, top, color, phase) {
+      // The face that looks most towards local +z: the edge of the plan whose middle is furthest forward.
+      const plan = rings[0]!;
+      let edge = 0;
+      for (let i = 1; i < plan.length; i++) {
+        const mid = (k: number): number => plan[k]!.z + plan[(k + 1) % plan.length]!.z;
+        if (mid(i) > mid(edge)) edge = i;
+      }
+      // Its two ends at height y, between whichever rings y falls in, left (smaller x) first.
+      const ends = (y: number): [THREE.Vector3, THREE.Vector3] => {
+        let k = 0;
+        while (k < rings.length - 2 && rings[k + 1]![0]!.y < y) k++;
+        const lo = rings[k]!;
+        const hi = rings[k + 1]!;
+        const t = Math.min(1, Math.max(0, (y - lo[0]!.y) / Math.max(1e-6, hi[0]!.y - lo[0]!.y)));
+        const p = lo[edge]!.clone().lerp(hi[edge]!, t);
+        const q = lo[(edge + 1) % lo.length]!.clone().lerp(hi[(edge + 1) % hi.length]!, t);
+        return p.x < q.x ? [p, q] : [q, p];
+      };
       const m = glow.placement;
-      const R = MARQUEE_ROWS + 2;
-      const rows = Array.from({ length: R }, (_, r) => {
-        const y = bottom + (R - 1 - r) * MARQUEE.cell;
-        return lo.map((p, i) => {
-          const q = hi[i]!;
-          const t = Math.min(1, Math.max(0, (y - p.y) / Math.max(1e-6, q.y - p.y)));
-          const w = p.clone().lerp(q, t);
-          return m ? w.applyMatrix4(m) : w;
+      const W = MARQUEE.windowRows;
+      const C = MARQUEE_COLUMNS;
+      const rowPitch = (top - bottom) / W;
+      const [ml, mr] = ends((top + bottom) / 2);
+      const leds = Array.from({ length: W }, (_, j) => {
+        const y = top - (j + 0.5) * rowPitch;
+        const [l, r] = ends(y);
+        const normal = new THREE.Vector3(-(r.z - l.z), 0, r.x - l.x).normalize();
+        return Array.from({ length: C }, (_, c) => {
+          const p = l.clone().lerp(r, (c + 0.5) / C).setY(y).addScaledVector(normal, MARQUEE.standOff);
+          return m ? p.applyMatrix4(m) : p;
         });
       });
-      marquees.push({ name, rows, phase });
-      // The dark panel behind the LEDs, from half a row below the band to half a row above it, in the tower's own
-      // coordinates (the body's placement moves it), pushed out from the facade.
-      const ringAtY = (y: number): THREE.Vector3[] => {
-        const r = lo.map((p, i) => {
-          const q = hi[i]!;
-          return p.clone().lerp(q, Math.min(1, Math.max(0, (y - p.y) / Math.max(1e-6, q.y - p.y))));
-        });
-        const c = r.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / r.length);
-        return r.map((p) => p.clone().add(p.clone().sub(c).setY(0).normalize().multiplyScalar(MARQUEE.backingOut)));
-      };
-      const y0 = bottom - MARQUEE.cell * 0.6;
-      const y1 = bottom + (R - 1) * MARQUEE.cell + MARQUEE.cell * 0.6;
-      body.add(loftGeometry([ringAtY(y0), ringAtY(y1)], false), MARQUEE.backing);
+      marquees.push({ name, leds, columnPitch: ml.distanceTo(mr) / C, rowPitch, color, phase });
+    },
+    neon(points) {
+      const m = glow.placement;
+      neons.push(points.map((p) => (m ? p.clone().applyMatrix4(m) : p.clone())));
     },
     mirror(light) {
       const p = new THREE.Vector3(light.x, light.y, light.z);
@@ -309,6 +381,12 @@ export function buildSkyline(
     return { x: w.x, z: w.z, radius: Math.min(l.radius, 12), from: l.sightFrom ?? r.height * 0.4 };
   });
   buildKowloonGrid(b, sight);
+  b.outlineChance = 0;
+  b.festiveChance = 0;
+  buildLaterLandmarks(b, () => {
+    group++;
+    level = 0;
+  });
   body.placement = null;
   glow.placement = null;
   b.outlineChance = 0;
@@ -317,7 +395,7 @@ export function buildSkyline(
 
   body.placement = null;
   glow.placement = null;
-  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs, marquees };
+  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs, marquees, neons };
 }
 
 /** Rows from this index back use coarser windows. */
@@ -358,7 +436,8 @@ function buildIslandRows(b: Builder): void {
       if (Math.abs(cx - 10) > 280 && kind === "high") kind = "mid";
       const h = heightFor(kind, cx, b.rng);
       placeOnShore(b, ISLAND_SHORE, cx, inland);
-      addGeneric(b, w, d, kind, h, district);
+      if (onLaterPlot(cx, inland, w, d, p)) ghostBuilding(b, w, d, kind, h, district);
+      else addGeneric(b, w, d, kind, h, district);
     }
   });
 }

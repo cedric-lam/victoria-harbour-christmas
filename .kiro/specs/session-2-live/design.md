@@ -134,6 +134,29 @@ One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 
 - The 1,472 LEDs are appended to the building lights' `Points` layer, drawn crisp (`led` mode, halo 1.2). Each frame `Marquee.update(ambientTime)` writes their colours only, through `addUpdateRange`. A light's brightness crossfades between the column it shows now and the next, so the text glides instead of stepping. Unlit LEDs glow at 6% so the band reads as a band. About 0.02 ms a frame on the CPU in the headless browser.
 - The band wraps the whole tower; its seam is at the back, so the text reads left to right on the camera side. Under reduced motion `ambientTime` stands still, and so does the text.
 
+## Review 5: vertical tower text, tower fireworks, more Island landmarks
+
+### Vertical text (`marquee.ts`, `marquee-font.ts`, `MARQUEE`)
+
+- The front face of each shaft (the plan edge furthest towards local +z) carries a grid of 13 LED columns (one per column of the 13-wide characters) by 82 rows (five 14-row characters with 3 rows between). Two IFC: heights 6.5 to 55.5, row pitch 0.6. ICC: 18 to 70.5 (above the Kowloon roofs in front of it), pitch 0.64. 2,132 LEDs on both.
+- Each LED is a point in the festive layer drawn in `led` mode as a bar one column wide and 62% of a row tall, so lit LEDs in a row join into a strip with dark gaps between rows: the facade's own horizontal strips. Unlit LEDs glow at 3.5%. No backing panel; the shafts' glass is dark (`DARK_GLASS`, glow 0.07 to 0.16), and the vertical ribs are left off the front faces.
+- Pages: 聖誕快樂, MERRY, XMAS, I♥HK, each stacked and centred in the window, 10 blank rows between pages. Each holds 7 s, then the column scrolls up to the next at 12 rows a second on average, eased in and out; while it moves each LED row crossfades between two rows of text. Loop 54.4 s; ICC starts 28 s in. About 0.03 ms a frame on the CPU.
+
+### Tower fireworks (`fireworks.ts`, `TOWER_FIREWORKS`)
+
+- A new kind, `fan`: streaks that leave a point on a building with no rising shell. Each streak is a head and 14 tail points 0.034 s apart, drag 1.5, gravity 4, so it arcs over and droops; the head is mirrored on the water.
+- Two IFC salvos at 3, 9 and 15 s and with the finale's first and third waves: a crown fan of 15 red and gold streaks over ±65°, and fans from both sides at heights 70 to 16 (three streaks each at 52°, 28° and 6°, speed 12 at the top to 32 at the bottom), 0.05 s apart from the top down.
+- Wan Chai: the tallest high-rise or tower within 30 of Central Plaza on each side fires a 9-streak gold fan, five times.
+- 115 fans, 7,555 more points (58,104 in all), same draw call. Only crown and rooftop fans send sound events.
+
+### Landmarks (`landmarks.ts`, `skyline.ts`, `center-neon.ts`)
+
+- Central Plaza: shaft glow dimmed to dark gold, floor bands faint, two pairs of bright gold strips inside each corner (upper and lower runs), the pyramid glowing gold, the spire to 54 with a blue-white top.
+- Two IFC: dark glass shaft, setbacks brightening upwards, crown fins in warm white and a lantern of glow inside them.
+- Convention and Exhibition Centre: built along the traced shore of the Wan Chai reclamation from 3.6 to 15.5 back from the water, 25 wide: a glass hall 3.2 high lit from inside with mullions and floor lines, and two double-sided roof wings (rise 6.2 to the east, 3.8 to the west) whose front edges overhang and carry white light. Its wing edges join the Symphony's outlines.
+- The Center at map (291, 404): chamferedSquare 4.4, shaft to 34, three steps to 41.6, mast to 50. 22 neon loops (every 1.6 units, then the steps), 2,360 points in the festive layer; `CenterNeon` writes one colour per loop each frame, a 44 s round of 11 colours, each loop 0.07 of a step behind the one below.
+- Both are built after the city with their own random numbers (`buildLaterLandmarks`). Ordinary Island buildings on their plots are still worked out by `ghostBuilding` (same random numbers used, nothing drawn), so the other 1,109 buildings are exactly as before; 16 were left out. Festive pictures: 62 (3 were on the left-out buildings).
+
 ## HUD
 
 The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
@@ -142,6 +165,11 @@ The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`
 
 | State | Calls | Triangles |
 | --- | --- | --- |
+| Default view (review 5) | 21 | 116,801 |
+| Symphony on (review 5) | 22 | 118,061 |
+| Fireworks running (review 5) | 22 | 116,801 |
+| Tree show and drones (review 5) | 24 | 116,803 |
+| Tree show, Symphony and fireworks together (review 5) | 26 | 118,063 |
 | Default view (review 4) | 21 | 117,115 |
 | Symphony on (review 4) | 22 | 118,331 |
 | Fireworks running (review 4) | 22 | 117,115 |

@@ -35,7 +35,8 @@ export interface Builder {
   readonly body: Shape;
   /** Glows: lit windows, light lines, aviation lights. */
   readonly glow: VertexBatch;
-  readonly rng: Rng;
+  /** Landmarks added after the city was first laid out bring their own, so the city's own sequence is unchanged. */
+  rng: Rng;
   readonly records: BuildingRecord[];
   /** Lit windows facing the harbour, which the water mirrors. These are in world coordinates. */
   readonly windowLights: WindowLight[];
@@ -55,10 +56,12 @@ export interface Builder {
   /** Christmas bulbs on rooflines, corners and pictures in lights on the waterfront buildings. */
   readonly festive?: FestiveBatch;
   /**
-   * A scrolling light-text band round a tower, between two rings of its outline (in the tower's own coordinates,
-   * the same number of points each), from height `bottom` up. Two IFC and ICC have one.
+   * Light text down the face of a tower that looks towards local +z, from `bottom` to `top`. `rings` are the
+   * tower's outlines (its own coordinates, the same plan each) from below `bottom` to above `top`. Two IFC and ICC.
    */
-  marquee?(name: string, lo: readonly THREE.Vector3[], hi: readonly THREE.Vector3[], bottom: number, phase: number): void;
+  marquee?(name: string, rings: readonly (readonly THREE.Vector3[])[], bottom: number, top: number, color: number, phase: number): void;
+  /** A closed loop of neon round a building (its own coordinates) whose colour changes slowly. The Center. */
+  neon?(ring: readonly THREE.Vector3[]): void;
   /** Share of the buildings being drawn now that wear Christmas bulbs. */
   festiveChance: number;
   /** The pictures in lights put up so far, for the dev tools. */
