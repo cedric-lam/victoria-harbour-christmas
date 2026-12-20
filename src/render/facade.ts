@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { WINDOW_COLORS } from "./config";
 import type { VertexBatch } from "./geometry";
+import { hash3, TwinkleMode, type TwinkleBatch } from "./twinkle";
 import type { Rng } from "./rng";
 
 /** One side of a building: four corners seen from outside, so `br` is to the right of `bl`. */
@@ -45,6 +46,17 @@ export interface WindowStyle {
 }
 
 const OFFSET = 0.05;
+
+/**
+ * Where windows that change by themselves go. While it is set, about one window in `TWINKLE_SHARE` is drawn into
+ * it instead of the still glow, chosen from its position, so the scene's random numbers (and so the city) are not
+ * changed by it.
+ */
+let twinkleSink: TwinkleBatch | null = null;
+const TWINKLE_SHARE = 0.045;
+export function routeTwinklingWindows(batch: TwinkleBatch | null): void {
+  twinkleSink = batch;
+}
 
 /** The four faces a building shows to a viewer in front of it: harbour side, right and left. */
 export function boxFaces(
@@ -274,6 +286,19 @@ function pushWindow(
   b.lerpVectors(left, right, u1).add(lift).sub(halfUp);
   c2.lerpVectors(left, right, u1).add(lift).add(halfUp);
   d.lerpVectors(left, right, u0).add(lift).add(halfUp);
+  if (twinkleSink) {
+    // Choose from the window's place in the world, so the same windows change on every load.
+    const w = glow.placement ? a.clone().applyMatrix4(glow.placement) : a.clone();
+    const h = hash3(w.x, w.y, w.z);
+    if (h < TWINKLE_SHARE) {
+      const k = h / TWINKLE_SHARE;
+      twinkleSink.placement = glow.placement;
+      // Slow: a window changes over tens of seconds, each on its own rhythm.
+      twinkleSink.quad(a.clone(), b.clone(), c2.clone(), d.clone(), color, [strength, strength, strength, strength], TwinkleMode.window, k * 40, 0.05 + 0.12 * k);
+      twinkleSink.placement = null;
+      return;
+    }
+  }
   glow.quad(a.clone(), b.clone(), c2.clone(), d.clone(), color, [strength, strength, strength, strength]);
 }
 

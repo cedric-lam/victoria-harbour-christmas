@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { COLORS, FESTIVE_LIGHT_COLORS, WORLD } from "./config";
 import type { VertexBatch } from "./geometry";
 import { Rng } from "./rng";
+import { hash3, TwinkleMode, type TwinkleBatch } from "./twinkle";
 import { ISLAND_SHORE, KOWLOON_SHORE, PEAK_X, type Shoreline } from "./shore";
 
 interface Peak {
@@ -270,7 +271,7 @@ export interface Hills {
  * The hills: the Peak and its ridges behind the Island, and lower hills behind Kowloon. They are one mesh.
  * Strings of small lights are added to `glow`. Some strings repeat red, gold and green, the rest are warm white.
  */
-export function buildHills(glow: VertexBatch): Hills {
+export function buildHills(glow: VertexBatch, twinkle?: TwinkleBatch): Hills {
   const layers = LAYERS.map((spec) => new HillLayer(spec));
   const geometries = layers.map((layer) => layer.build());
   let lightCount = 0;
@@ -280,7 +281,10 @@ export function buildHills(glow: VertexBatch): Hills {
     const festive = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xffc94a];
     const place = (x: number, t: number, color: number): void => {
       const p = layer.pointAt(x, t);
-      glow.gem(p.x, p.y + 0.55, p.z, 0.42, color);
+      // About a third of the hill lights shimmer slowly; the choice comes from the position, not the random numbers.
+      const h = hash3(p.x, p.y, p.z);
+      if (twinkle && h < 0.35) twinkle.bulb(new THREE.Vector3(p.x, p.y + 0.55, p.z), 0.75, color, 0.95, TwinkleMode.twinkle, h * 60, 0.6 + h * 2.4);
+      else glow.gem(p.x, p.y + 0.55, p.z, 0.42, color);
       lightCount++;
     };
 

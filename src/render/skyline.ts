@@ -1,13 +1,19 @@
 import * as THREE from "three";
-import { CAMERA, COLORS, SIZES, WORLD } from "./config";
+import { CAMERA, COLORS, FESTIVE, MARQUEE, SIZES, WORLD } from "./config";
 import type { WindowLight } from "./facade";
-import { placementAt, Shape, stripGeometry, type VertexBatch } from "./geometry";
+import { placementAt, Shape, stripGeometry, VertexBatch } from "./geometry";
 import type { Builder, BuildingKind, BuildingRecord } from "./building-kit";
 import { addGeneric, classify, type District } from "./buildings";
+import { hash3, type TwinkleBatch } from "./twinkle";
+import type { FestiveBatch, MotifKind } from "./festive-lights";
+import type { MarqueeBand } from "./marquee";
+import { MARQUEE_COLUMNS } from "./marquee-font";
 import {
   bankOfChina,
   centralPlaza,
   cheungKongCenterII,
+  conventionCentre,
+  theCenter,
   culturalCentre,
   harbourCity,
   henderson,
@@ -20,16 +26,46 @@ import {
   twoIfc,
 } from "./landmarks";
 import { LANDMARK_PX, toWorld } from "./map";
-import type { Rng } from "./rng";
+import { buildPeakTower } from "./peak-tower";
+import { Rng } from "./rng";
+import { routeTwinklingWindows } from "./facade";
 import { ISLAND_SHORE, KOWLOON_SHORE, PLACES, shoreSamples, type Shoreline } from "./shore";
 
 export type { BuildingKind, BuildingRecord } from "./building-kit";
 
+export interface ShowRing {
+  readonly points: THREE.Vector3[];
+  readonly width: number;
+  /** Which landmark it belongs to, and how far up it is among that landmark's outlines (0 is the first drawn). */
+  readonly group: number;
+  readonly level: number;
+}
+export interface ShowBeam {
+  readonly origin: THREE.Vector3;
+  readonly searchlight: boolean;
+  readonly group: number;
+  readonly side: "island" | "kowloon";
+}
+export interface ShowData {
+  readonly rings: ShowRing[];
+  readonly beams: ShowBeam[];
+}
+
 export interface Skyline {
   readonly body: Shape;
+  /** What the Symphony of Lights uses: every lit outline of a landmark and every rooftop beam, in world space. */
+  readonly show: ShowData;
+  /** The Peak Tram's track, from Garden Road up to the Peak Tower. */
+  readonly tramTrack: THREE.Vector3[];
   readonly records: BuildingRecord[];
   /** Lit windows on the harbour side, for the reflections in the water. */
   readonly windowLights: WindowLight[];
+  /** The pictures in lights on the waterfront buildings, one entry each. */
+  readonly festiveMotifs: MotifKind[];
+  /** The scrolling light-text bands on Two IFC and ICC. */
+  readonly marquees: MarqueeBand[];
+  /** The Center's neon loops, in world space. */
+  readonly neons: THREE.Vector3[][];
 }
 
 interface Row {
@@ -169,14 +205,91 @@ const PLAZA_CLEAR = [
   { x: PLACES.tree.x, z: PLACES.tree.z, radius: 15 },
   { x: PLACES.clockTower.x, z: PLACES.clockTower.z, radius: 12 },
 ];
+/**
+ * Landmarks added after the city was laid out (review 5): the Convention Centre on the Wan Chai waterfront and
+ * The Center behind the Sheung Wan front row. Ordinary buildings on their plots are still worked out, so the
+ * random sequence of the rest of the city is exactly as before, but drawn nowhere (`ghostBuilding`).
+ */
+const CONVENTION = { x: toWorld(LANDMARK_PX.conventionCentre[0], LANDMARK_PX.conventionCentre[1]).x, halfWidth: 12.5, inland: [3.6, 15.5] as const };
+const THE_CENTER = { ...toWorld(LANDMARK_PX.theCenter[0], LANDMARK_PX.theCenter[1]), radius: 6 };
+function onLaterPlot(cx: number, inland: number, w: number, d: number, p: { x: number; z: number }): boolean {
+  if (Math.abs(cx - CONVENTION.x) < CONVENTION.halfWidth + w / 2 && inland - d / 2 < CONVENTION.inland[1] + 0.6) return true;
+  return Math.hypot(p.x - THE_CENTER.x, p.z - THE_CENTER.z) < THE_CENTER.radius + Math.max(w, d) * 0.55;
+}
+
+/** Works a building out exactly as `addGeneric` would, using up the same random numbers, and throws it away. */
+function ghostBuilding(b: Builder, w: number, d: number, kind: BuildingKind, h: number, district: District): void {
+  const ghost: Builder = {
+    ...b,
+    body: new Shape(),
+    glow: new VertexBatch(),
+    records: [],
+    windowLights: [],
+    festive: undefined,
+    twinkle: undefined,
+    show: undefined,
+    festiveMotifs: [],
+    mirror() {},
+  };
+  routeTwinklingWindows(null);
+  addGeneric(ghost, w, d, kind, h, district);
+  routeTwinklingWindows(b.twinkle ?? null);
+}
+
+/** Builds the later landmarks, each with its own random numbers. */
+function buildLaterLandmarks(b: Builder, nextGroup: () => void): void {
+  const own = b.rng;
+  b.side = "island";
+  // The Convention Centre follows the shore of the reclamation: its front 3.6 back from the water, 12 deep.
+  b.rng = new Rng(2215);
+  nextGroup();
+  placeAt(b, 0, 0, 0);
+  const xs = Array.from({ length: 9 }, (_, i) => CONVENTION.x - CONVENTION.halfWidth + (i / 8) * CONVENTION.halfWidth * 2);
+  const at = (x: number, inland: number): THREE.Vector3 => {
+    const p = ISLAND_SHORE.pointInland(x, inland);
+    return new THREE.Vector3(p.x, 0, p.z);
+  };
+  const hall = conventionCentre(b, xs.map((x) => at(x, CONVENTION.inland[0])), xs.map((x) => at(x, CONVENTION.inland[1])));
+  b.records.push({ ...hall, side: "island" });
+  // The Center stands square to the shore in front of it, like its neighbours.
+  b.rng = new Rng(2216);
+  nextGroup();
+  placeAt(b, THE_CENTER.x, THE_CENTER.z, ISLAND_SHORE.smoothHeadingAt(THE_CENTER.x));
+  const center = theCenter(b, 0, 0);
+  b.records.push({ ...center, x: b.originX, z: b.originZ, side: "island" });
+  b.rng = own;
+}
+
 function insidePlaza(x: number, z: number, size: number): boolean {
   return PLAZA_CLEAR.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + size * 0.5);
 }
 
-export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: number, inland: number) => number): Skyline {
+export function buildSkyline(
+  glow: VertexBatch,
+  rng: Rng,
+  islandGroundAt: (x: number, inland: number) => number,
+  twinkle?: TwinkleBatch,
+  festive?: FestiveBatch,
+): Skyline {
+  const festiveMotifs: MotifKind[] = [];
+  const marquees: MarqueeBand[] = [];
+  const neons: THREE.Vector3[][] = [];
   const body = new Shape();
   const windowLights: WindowLight[] = [];
+  const show: ShowData = { rings: [], beams: [] };
+  let group = -1;
+  let level = 0;
   const b: Builder = {
+    show: {
+      ring(points, width) {
+        const m = glow.placement;
+        show.rings.push({ points: points.map((p) => (m ? p.clone().applyMatrix4(m) : p.clone())), width, group, level: level++ });
+      },
+      beam(point, searchlight = false) {
+        const m = glow.placement;
+        show.beams.push({ origin: m ? point.clone().applyMatrix4(m) : point.clone(), searchlight, group, side: b.side });
+      },
+    },
     body,
     glow,
     rng,
@@ -186,6 +299,50 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     originX: 0,
     originZ: 0,
     pitchScale: 1,
+    twinkle,
+    outlineChance: 0,
+    festive,
+    festiveChance: 0,
+    festiveMotifs,
+    marquee(name, rings, bottom, top, color, phase) {
+      // The face that looks most towards local +z: the edge of the plan whose middle is furthest forward.
+      const plan = rings[0]!;
+      let edge = 0;
+      for (let i = 1; i < plan.length; i++) {
+        const mid = (k: number): number => plan[k]!.z + plan[(k + 1) % plan.length]!.z;
+        if (mid(i) > mid(edge)) edge = i;
+      }
+      // Its two ends at height y, between whichever rings y falls in, left (smaller x) first.
+      const ends = (y: number): [THREE.Vector3, THREE.Vector3] => {
+        let k = 0;
+        while (k < rings.length - 2 && rings[k + 1]![0]!.y < y) k++;
+        const lo = rings[k]!;
+        const hi = rings[k + 1]!;
+        const t = Math.min(1, Math.max(0, (y - lo[0]!.y) / Math.max(1e-6, hi[0]!.y - lo[0]!.y)));
+        const p = lo[edge]!.clone().lerp(hi[edge]!, t);
+        const q = lo[(edge + 1) % lo.length]!.clone().lerp(hi[(edge + 1) % hi.length]!, t);
+        return p.x < q.x ? [p, q] : [q, p];
+      };
+      const m = glow.placement;
+      const W = MARQUEE.windowRows;
+      const C = MARQUEE_COLUMNS;
+      const rowPitch = (top - bottom) / W;
+      const [ml, mr] = ends((top + bottom) / 2);
+      const leds = Array.from({ length: W }, (_, j) => {
+        const y = top - (j + 0.5) * rowPitch;
+        const [l, r] = ends(y);
+        const normal = new THREE.Vector3(-(r.z - l.z), 0, r.x - l.x).normalize();
+        return Array.from({ length: C }, (_, c) => {
+          const p = l.clone().lerp(r, (c + 0.5) / C).setY(y).addScaledVector(normal, MARQUEE.standOff);
+          return m ? p.applyMatrix4(m) : p;
+        });
+      });
+      marquees.push({ name, leds, columnPitch: ml.distanceTo(mr) / C, rowPitch, color, phase });
+    },
+    neon(points) {
+      const m = glow.placement;
+      neons.push(points.map((p) => (m ? p.clone().applyMatrix4(m) : p.clone())));
+    },
     mirror(light) {
       const p = new THREE.Vector3(light.x, light.y, light.z);
       if (glow.placement) p.applyMatrix4(glow.placement);
@@ -199,6 +356,8 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     b.side = spec.side;
     const shore = spec.side === "island" ? ISLAND_SHORE : KOWLOON_SHORE;
     placeAt(b, w.x, w.z, shore.headingAt(w.x) + (spec.side === "kowloon" ? Math.PI : 0));
+    group++;
+    level = 0;
     const record = spec.build(b, 0, 0);
     b.records.push({ ...record, x: b.originX, z: b.originZ, side: spec.side });
   }
@@ -209,7 +368,12 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
   b.records.push({ ...wheel, x: b.originX, z: b.originZ, side: "island" });
 
   buildIslandRows(b);
+  b.outlineChance = 0;
+  b.festiveChance = 0;
   buildMidLevels(b, islandGroundAt);
+  b.side = "island";
+  const peak = buildPeakTower(b, islandGroundAt);
+  b.records.push(peak.record);
   // Kowloon landmarks stay visible from this fraction of their height up.
   const sight: SightTarget[] = LANDMARKS.filter((l) => l.side === "kowloon").map((l) => {
     const r = b.records.find((rec) => Math.hypot(rec.x - toWorld(l.px[0], l.px[1]).x, rec.z - toWorld(l.px[0], l.px[1]).z) < 0.01)!;
@@ -217,13 +381,21 @@ export function buildSkyline(glow: VertexBatch, rng: Rng, islandGroundAt: (x: nu
     return { x: w.x, z: w.z, radius: Math.min(l.radius, 12), from: l.sightFrom ?? r.height * 0.4 };
   });
   buildKowloonGrid(b, sight);
+  b.outlineChance = 0;
+  b.festiveChance = 0;
+  buildLaterLandmarks(b, () => {
+    group++;
+    level = 0;
+  });
   body.placement = null;
   glow.placement = null;
-  buildStreets(glow, islandGroundAt);
+  b.outlineChance = 0;
+  b.festiveChance = 0;
+  buildStreets(glow, islandGroundAt, twinkle);
 
   body.placement = null;
   glow.placement = null;
-  return { body, records: b.records, windowLights };
+  return { body, records: b.records, windowLights, tramTrack: peak.track, show, festiveMotifs, marquees, neons };
 }
 
 /** Rows from this index back use coarser windows. */
@@ -234,6 +406,9 @@ function buildIslandRows(b: Builder): void {
   b.side = "island";
   ROWS.forEach((row, index) => {
     b.pitchScale = index >= ISLAND_COARSE_FROM ? 1.55 : 1.1;
+    // A few buildings on the two rows by the water wear Christmas outlines.
+    b.outlineChance = index <= 1 ? 0.1 : 0;
+    b.festiveChance = FESTIVE.islandRowShare[index] ?? 0;
     // Walk along the shore, not along x, so buildings are spaced evenly even where the shore is steep.
     let x = -row.reach;
     while (x < row.reach) {
@@ -261,7 +436,8 @@ function buildIslandRows(b: Builder): void {
       if (Math.abs(cx - 10) > 280 && kind === "high") kind = "mid";
       const h = heightFor(kind, cx, b.rng);
       placeOnShore(b, ISLAND_SHORE, cx, inland);
-      addGeneric(b, w, d, kind, h, district);
+      if (onLaterPlot(cx, inland, w, d, p)) ghostBuilding(b, w, d, kind, h, district);
+      else addGeneric(b, w, d, kind, h, district);
     }
   });
 }
@@ -411,6 +587,8 @@ function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
         h = Math.min(h, sightCap(targets, cx, cz, size) - 3.5);
         if (h < 4) continue;
         b.pitchScale = cz > 110 ? 1.8 : cz > 80 ? 1.5 : 1.2;
+        b.outlineChance = fromWater < 28 ? 0.12 : 0;
+        b.festiveChance = fromWater < FESTIVE.kowloonFromWater ? FESTIVE.kowloonShare : 0;
         const kind: BuildingKind = classify(h);
         placeAt(b, cx, cz, b.rng.range(-0.04, 0.04));
         addGeneric(b, w, d, kind, h, district);
@@ -423,8 +601,10 @@ function buildKowloonGrid(b: Builder, landmarks: readonly SightTarget[]): void {
  * The streets between the blocks: a faint warm line down every street and a street lamp every few units, on land
  * only. Kowloon's grid, and on the Island the roads that run along the shore and up the hills.
  */
-function buildStreets(glow: VertexBatch, groundAt: (x: number, inland: number) => number): void {
+function buildStreets(glow: VertexBatch, groundAt: (x: number, inland: number) => number, twinkle?: TwinkleBatch): void {
   const lamp = (x: number, y: number, z: number): void => {
+    // Two lamps in five (chosen by place) throw a soft warm glow on the street round them.
+    if (twinkle && hash3(x, y, z) < 0.4) twinkle.pool(x, y + 0.04, z, 1.9, 0xffc27a, 0.22, 4);
     glow.quad(
       new THREE.Vector3(x - 0.3, y, z + 0.3),
       new THREE.Vector3(x + 0.3, y, z + 0.3),
