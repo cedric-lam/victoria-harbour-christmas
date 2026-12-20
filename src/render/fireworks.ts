@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA, FIREWORKS, TOWER_FIREWORKS, WORLD } from "./config";
+import { CAMERA, CAMERA_FLASHES, FIREWORKS, TOWER_FIREWORKS, WORLD } from "./config";
 import { harbourMidZ } from "./shore";
 import { Rng } from "./rng";
 
@@ -12,13 +12,14 @@ import { Rng } from "./rng";
  *
  * Two IFC joins in (review 5): fans of streaks from its crown and from both sides at ten heights, longer lower
  * down, so they draw a Christmas tree round the tower, and two Wan Chai towers near Central Plaza fire small gold
- * fans from their roofs. They are more points in the same mesh.
+ * fans from their roofs. Review 6: tiny camera flashes pop from the spectator boats at anchor, each boat on its
+ * own random timetable. They are all more points in the same mesh, shown only while the show runs.
  *
  * The show lists its launches and bursts as events, so the music box can play a soft thump and crackle for each
  * one while the music is on.
  */
 
-export type ShellKind = "peony" | "ring" | "palm" | "willow" | "fan";
+export type ShellKind = "peony" | "ring" | "palm" | "willow" | "fan" | "camera";
 
 export interface Shell {
   readonly launch: number;
@@ -49,15 +50,17 @@ interface Fan {
   readonly sound: boolean;
 }
 
-/** Where the buildings that join the show stand. */
-export interface TowerAnchors {
+/** Where the buildings and boats that join the show are. */
+export interface FireworkAnchors {
   /** Two IFC's foot, and the half-width of its plan at a height. */
   readonly twoIfc: { readonly x: number; readonly z: number; readonly heading: number; readonly halfWidthAt: (y: number) => number };
   /** Rooftops in Wan Chai that fire small fans. */
   readonly rooftops: readonly THREE.Vector3[];
+  /** Spectator boats at anchor, where the camera flashes go off: position, length and heading. */
+  readonly spectators?: readonly { readonly x: number; readonly z: number; readonly length: number; readonly heading: number }[];
 }
 
-const KIND_CODE: Record<ShellKind, number> = { peony: 0, ring: 1, palm: 2, willow: 3, fan: 4 };
+const KIND_CODE: Record<ShellKind, number> = { peony: 0, ring: 1, palm: 2, willow: 3, fan: 4, camera: 5 };
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
@@ -115,6 +118,13 @@ const vertexShader = /* glsl */ `
         float tail = fan ? 1.0 - aLag * 1.7 : 1.0 - aLag * 4.5;
         alpha = pow(fade, fan ? 1.0 : 1.4) * glitter * tail;
         size *= (0.7 + 0.3 * fade) * (fan ? 1.0 - aLag * 1.1 : 1.0 - aLag * 3.0);
+      }
+    } else if (kind > 4.5) {
+      // A camera flash on a spectator boat: a tiny white pop, gone in about a tenth of a second.
+      float dt = t;
+      if (dt > 0.0 && dt < ${CAMERA_FLASHES.seconds.toFixed(3)}) {
+        float f = dt / ${CAMERA_FLASHES.seconds.toFixed(3)};
+        alpha = (1.0 - f) * (1.0 - f);
       }
     } else {
       // A soft bloom at the moment of the burst, quickly gone.
@@ -199,7 +209,7 @@ function programme(): Shell[] {
 }
 
 /** The fans from the buildings: Two IFC's tree of light, and the Wan Chai rooftops. */
-function towerFans(anchors: TowerAnchors | undefined, finaleStart: number): Fan[] {
+function towerFans(anchors: FireworkAnchors | undefined, finaleStart: number): Fan[] {
   if (!anchors) return [];
   const T = TOWER_FIREWORKS;
   const fans: Fan[] = [];
@@ -259,6 +269,30 @@ function towerFans(anchors: TowerAnchors | undefined, finaleStart: number): Fan[
   return fans;
 }
 
+/**
+ * Camera flashes from the spectator boats: each boat on its own random timetable (gaps drawn from an exponential
+ * spread, so they never fall into a rhythm), more often once the finale starts, never two from one boat within
+ * `minGap` seconds. Each flash is somewhere on the boat's deck.
+ */
+function cameraFlashes(anchors: FireworkAnchors | undefined, finale: number, end: number): Shell[] {
+  const C = CAMERA_FLASHES;
+  const rng = new Rng(1226);
+  const out: Shell[] = [];
+  for (const boat of anchors?.spectators ?? []) {
+    let t = C.firstAfter + -Math.log(1 - rng.next()) * C.meanGap * 0.6;
+    while (t < end - 0.5) {
+      const along = rng.range(-0.35, 0.35) * boat.length;
+      const side = rng.range(-0.2, 0.2) * boat.length * 0.34;
+      const c = Math.cos(boat.heading);
+      const sn = Math.sin(boat.heading);
+      out.push({ launch: t, rise: 0, height: 0, x: boat.x + along * c + side * sn, y: WORLD.waterY + C.height, z: boat.z - along * sn + side * c, kind: "camera", color: C.color });
+      const mean = t >= finale - 1 ? C.finaleMeanGap : C.meanGap;
+      t += C.minGap + -Math.log(1 - rng.next()) * (mean - C.minGap);
+    }
+  }
+  return out;
+}
+
 /** When the finale's first wave goes up. */
 function finaleStart(shells: readonly Shell[]): number {
   const n = FIREWORKS.finaleWaves * FIREWORKS.finaleShellsPerWave;
@@ -275,6 +309,8 @@ export class Fireworks {
   readonly shells: Shell[];
   /** Fans fired from Two IFC and the Wan Chai rooftops. */
   readonly fanCount: number;
+  /** Camera flashes from the spectator boats over the whole show. */
+  readonly flashCount: number;
   readonly particleCount: number;
   readonly duration: number;
   private readonly material: THREE.ShaderMaterial;
@@ -285,11 +321,15 @@ export class Fireworks {
   private nextEvent = 0;
   private readonly events: { at: number; event: FireworkEvent }[];
 
-  constructor(anchors?: TowerAnchors) {
+  constructor(anchors?: FireworkAnchors) {
     const F = FIREWORKS;
     this.shells = programme();
-    const fans = towerFans(anchors, finaleStart(this.shells));
+    const finale = finaleStart(this.shells);
+    const fans = towerFans(anchors, finale);
     this.fanCount = fans.length;
+    const showEnd = this.shells.reduce((m, sh) => Math.max(m, sh.launch + sh.rise + (sh.kind === "willow" ? 4 : 2.8)), 0);
+    const flashes = cameraFlashes(anchors, finale, showEnd);
+    this.flashCount = flashes.length;
     const rng = new Rng(77);
     const shell: number[] = [];
     const origin: number[] = [];
@@ -333,7 +373,7 @@ export class Fireworks {
             const a = i * 2.39996;
             d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
           }
-          const speed = F.speed[s.kind as Exclude<ShellKind, "fan">] * rng.range(0.85, 1.1);
+          const speed = F.speed[s.kind as Exclude<ShellKind, "fan" | "camera">] * rng.range(0.85, 1.1);
           const life = (s.kind === "willow" ? 3.4 : 2.2) * rng.range(0.85, 1.15);
           const col = s.kind === "willow" ? 0xffc860 : rng.chance(0.15) ? 0xfff2d8 : s.color;
           const size = rng.range(F.sparkSize[0], F.sparkSize[1]);
@@ -354,6 +394,7 @@ export class Fireworks {
         for (const tail of T.tail) push(s, d, [st.speed, st.life, T.headSize, 1], st.color, 0, tail);
       }
     }
+    for (const f of flashes) push(f, [0, 0, 0], [0, 0, CAMERA_FLASHES.size, 2], f.color, 0);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(origin.length), 3));
     g.setAttribute("aShell", new THREE.Float32BufferAttribute(shell, 4));

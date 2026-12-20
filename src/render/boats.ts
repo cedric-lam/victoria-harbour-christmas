@@ -5,11 +5,13 @@ import { FerryRoute, type BoatPose, type BoatRoute } from "./ferry-route";
 import { LoopRoute, PassRoute, ShiftedRoute } from "./boat-routes";
 import { loftGeometry, prim, Shape, VertexBatch } from "./geometry";
 import { ISLAND_SHORE, KOWLOON_SHORE } from "./shore";
+import { toWorld } from "./map";
 
 /**
  * The other boats on the harbour, each on a slow route of its own: a cargo ship passing through along the
  * fairway, a larger double-ended ferry between North Point and Hung Hom, the red-sailed junk cruising off Wan
- * Chai, and two launches. Every boat is lit, with a wake and glints that follow it. They draw into the shared
+ * Chai, two launches, and (review 6) a cluster of yachts and pleasure boats at anchor watching the fireworks,
+ * bobbing gently. Every boat is lit, with a wake and glints that follow it. They draw into the shared
  * dynamic layers, so all of them together cost three draw calls. The routes are timetables (pure functions of
  * time), so `harbour.boatCheck()` can sail every boat for a whole common period and check that none touches land
  * or another boat.
@@ -37,8 +39,13 @@ function ring(plan: readonly (readonly [number, number])[], y: number, s = 1): T
 }
 
 /** A hull: narrower at the waterline, flaring to the deck, with a lit band of colour along its top edge. */
-function hull(shape: Shape, length: number, beam: number, bow: number, stern: number, color: number, band: number, deckY: number): void {
+function hull(shape: Shape, length: number, beam: number, bow: number, stern: number, color: number, band: number | null, deckY: number): void {
   const plan = hullPlan(length, beam, bow, stern);
+  if (band === null) {
+    // Small boats: one loft, the waterline to the deck.
+    shape.add(loftGeometry([ring(plan, -0.4, 0.88), ring(plan, deckY)]), color);
+    return;
+  }
   shape.add(loftGeometry([ring(plan, -0.6, 0.88), ring(plan, deckY - 0.3), ring(plan, deckY)]), color);
   shape.add(loftGeometry([ring(plan, deckY - 0.3, 1.005), ring(plan, deckY, 1.005)], false), band);
 }
@@ -126,11 +133,13 @@ interface BoatModel {
   readonly beam: number;
 }
 
-function finish(shape: Shape, glow: VertexBatch, length: number, beam: number, seed: number, wakeStrength = 1): BoatModel {
+function finish(shape: Shape, glow: VertexBatch, length: number, beam: number, seed: number, wakeStrength = 1, glintShare = 1): BoatModel {
   const g = new VertexBatch();
-  glints(g, length, beam, seed);
+  glints(g, length * glintShare, beam, seed);
   const w = new VertexBatch();
-  wake(w, length, beam, seed + 3, wakeStrength);
+  // Boats at anchor make no wake: one empty triangle keeps the part.
+  if (wakeStrength > 0) wake(w, length, beam, seed + 3, wakeStrength);
+  else w.tri(v(0, 0, 0), v(0, 0, 0), v(0, 0, 0), 0x000000);
   return { body: shape.build(), glow: glow.build(), glints: g.build(), wake: w.build(), length, beam };
 }
 
@@ -353,6 +362,74 @@ function launch(color: number, seed: number): BoatModel {
   return finish(shape, glow, L, B, seed, 0.8);
 }
 
+/** A yacht with a flybridge: white or navy hull, two decks of warm windows, an anchor light on the arch. */
+function motorYacht(L: number, color: number, seed: number): BoatModel {
+  const B = L * 0.34;
+  const shape = new Shape();
+  const glow = new VertexBatch();
+  const deck = 0.75;
+  hull(shape, L, B, L * 0.3, 0.15, color, null, deck);
+  shape.add(prim.block(L * 0.42, 0.62, B * 0.74), 0xe6eaf0, { x: -L * 0.06, y: deck + 0.31 });
+  shape.add(prim.block(L * 0.24, 0.42, B * 0.62), 0xd8dde6, { x: -L * 0.1, y: deck + 0.62 + 0.21 });
+  windows(glow, -L * 0.22, L * 0.1, deck + 0.34, (B * 0.74) / 2, 0.5, 0xffd9a0, 0.2, 0.17);
+  windows(glow, -L * 0.17, -L * 0.03, deck + 0.84, (B * 0.62) / 2, 0.42, 0xffe6b8, 0.17, 0.13);
+  // Warm light spilling from the aft deck, and the white all-round anchor light on top.
+  glow.quad(v(-L / 2 + 0.25, deck + 0.05, -B * 0.3), v(-L * 0.28, deck + 0.05, -B * 0.3), v(-L * 0.28, deck + 0.05, B * 0.3), v(-L / 2 + 0.25, deck + 0.05, B * 0.3), 0xffc880, [0.5, 0.5, 0.5, 0.5]);
+  shape.add(prim.cyl(0.025, 0.04, 0.55, 4), COLORS.metal, { x: -L * 0.1, y: deck + 1.04 + 0.27 });
+  glow.gem(-L * 0.1, deck + 1.62, 0, 0.11, 0xf4f2ea);
+  return finish(shape, glow, L, B, seed, 0, 0.6);
+}
+
+/**
+ * A sailing yacht at anchor: a low cabin with warm windows, a tall mast with its anchor light, and on some a
+ * string of Christmas lights from the bow up to the masthead and down to the stern.
+ */
+function sailYacht(L: number, color: number, seed: number, dressed: boolean): BoatModel {
+  const B = L * 0.3;
+  const shape = new Shape();
+  const glow = new VertexBatch();
+  const deck = 0.55;
+  hull(shape, L, B, L * 0.36, 0.25, color, null, deck);
+  shape.add(prim.block(L * 0.34, 0.36, B * 0.62), 0xe6eaf0, { x: -L * 0.04, y: deck + 0.18 });
+  windows(glow, -L * 0.16, L * 0.08, deck + 0.2, (B * 0.62) / 2, 0.42, 0xffd9a0, 0.16, 0.11);
+  const mastX = L * 0.08;
+  const mastH = L * 1.25;
+  shape.add(prim.cyl(0.03, 0.05, mastH, 4), 0xb8bec8, { x: mastX, y: deck + mastH / 2 });
+  shape.add(prim.box(L * 0.38, 0.05, 0.05), 0xb8bec8, { x: mastX - L * 0.19, y: deck + 0.75 });
+  glow.gem(mastX, deck + mastH + 0.08, 0, 0.11, 0xf4f2ea);
+  // A warm cockpit light.
+  glow.gem(-L * 0.32, deck + 0.3, 0, 0.09, 0xffc880);
+  if (dressed) {
+    const top = v(mastX, deck + mastH, 0);
+    const colors = [0xffc94a, 0xe83a3a, 0x3fd36a, 0xfff0d0];
+    let k = 0;
+    for (const end of [v(L / 2, deck + 0.1, 0), v(-L / 2, deck + 0.15, 0)]) {
+      const n = Math.round(end.distanceTo(top) / 0.42);
+      for (let i = 1; i < n; i++) {
+        const p = end.clone().lerp(top, i / n);
+        glow.diamond(p.x, p.y, p.z, 0.07, colors[k++ % colors.length]!);
+      }
+    }
+  }
+  return finish(shape, glow, L, B, seed, 0, 0.6);
+}
+
+/** A boat at anchor: it stays where it is and swings slowly a few degrees either way on its anchor line. */
+class AnchoredRoute implements BoatRoute {
+  readonly period = BOATS.commonPeriod;
+  constructor(
+    private readonly x: number,
+    private readonly z: number,
+    private readonly heading: number,
+    private readonly phase: number,
+  ) {}
+
+  poseAt(time: number): BoatPose {
+    const swing = BOATS.anchorSwing * Math.sin((time / BOATS.anchorSwingSeconds) * Math.PI * 2 + this.phase);
+    return { x: this.x, z: this.z, heading: this.heading + swing, speed: 0, direction: 0, visible: true };
+  }
+}
+
 export interface Boat {
   readonly name: string;
   readonly route: BoatRoute;
@@ -361,6 +438,16 @@ export interface Boat {
   /** One-way boats always sail bow first; double-ended ferries sail either way. */
   readonly doubleEnded: boolean;
   readonly parts: { body: DynamicPart; glow: DynamicPart; glints: DynamicPart; wake: DynamicPart };
+  /** Boats at anchor bob up and down and pitch as well as roll, each on its own rhythm from this phase. */
+  readonly anchored?: { readonly phase: number };
+}
+
+/** A spectator boat at anchor, for the fireworks' camera flashes. */
+export interface Spectator {
+  readonly x: number;
+  readonly z: number;
+  readonly length: number;
+  readonly heading: number;
 }
 
 /** The routes, in map pixels. Each was laid out clear of the shores, the piers and the other routes. */
@@ -391,13 +478,16 @@ function routes(): Record<string, BoatRoute> {
 
 export class Fleet {
   readonly boats: Boat[] = [];
+  /** The boats at anchor watching the fireworks. */
+  readonly spectators: Spectator[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly w = new THREE.Matrix4();
 
   constructor(layers: DynamicLayers) {
     const r = routes();
-    const add = (name: string, route: BoatRoute, model: BoatModel, doubleEnded: boolean): void => {
+    const add = (name: string, route: BoatRoute, model: BoatModel, doubleEnded: boolean, anchored?: { phase: number }): void => {
       this.boats.push({
+        anchored,
         name,
         route,
         length: model.length,
@@ -417,6 +507,15 @@ export class Fleet {
     add("Junk", r.junk!, junk(), false);
     add("Launch (Hung Hom)", r.launchEast!, launch(0xe6eef2, 51), false);
     add("Launch (West Kowloon)", r.launchWest!, launch(0x2a4a6a, 63), false);
+    // Bows east (world -x), each turned a little its own way.
+    BOATS.spectators.forEach((sp, i) => {
+      const w = toWorld(sp.px[0], sp.px[1]);
+      const heading = Math.PI + sp.turn;
+      const phase = i * 2.39996;
+      const model = sp.kind === "motor" ? motorYacht(sp.length, sp.color, 101 + i * 7) : sailYacht(sp.length, sp.color, 101 + i * 7, sp.dressed ?? false);
+      add(`Spectator ${i + 1} (${sp.kind === "motor" ? "motor yacht" : "sailing yacht"})`, new AnchoredRoute(w.x, w.z, heading, phase), model, false, { phase });
+      this.spectators.push({ x: w.x, z: w.z, length: sp.length, heading });
+    });
   }
 
   /** Puts every boat where its timetable says at `time` seconds. */
@@ -436,11 +535,17 @@ export class Fleet {
       wake.hide();
       return;
     }
-    // A gentle roll on the swell, each boat on its own rhythm; small boats roll a little more.
-    const roll = (0.012 + 0.25 / boat.length) * Math.sin(time * 0.8 + boat.length);
+    // A gentle roll on the swell, each boat on its own rhythm; small boats roll a little more. Boats at anchor also
+    // pitch and rise and fall a little.
+    const a = boat.anchored;
+    const phase = a ? a.phase : boat.length;
+    const roll = (0.012 + 0.25 / boat.length) * Math.sin(time * 0.8 + phase);
+    const heave = a ? 0.07 * Math.sin(time * 1.05 + phase * 2.3) : 0;
     this.m.makeRotationY(pose.heading);
     this.w.makeRotationX(roll);
-    this.m.multiply(this.w).setPosition(pose.x, WORLD.waterY, pose.z);
+    this.m.multiply(this.w);
+    if (a) this.m.multiply(this.w.makeRotationZ(0.03 * Math.sin(time * 0.63 + phase * 1.7)));
+    this.m.setPosition(pose.x, WORLD.waterY + heave, pose.z);
     body.set(this.m);
     glow.set(this.m);
     this.w.makeRotationY(pose.heading).setPosition(pose.x, WORLD.waterY, pose.z);

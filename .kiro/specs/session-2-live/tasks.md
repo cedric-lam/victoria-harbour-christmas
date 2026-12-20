@@ -57,6 +57,13 @@
   - [x] 11.4 City unchanged apart from the new plots (`ghostBuilding`), checked building by building
   - [x] 11.5 Real input: defaults, all messages on both towers, fireworks with fans, boat check, proportions, landmarks, framing, `?map`
   - _Requirements: R19, R20, R21, R22_
+- [x] 12. Moon, spectator boats, Convention Centre (review 6)
+  - [x] 12.1 Convention Centre: brighter glass and edges, sharper higher wings, lit soffit
+  - [x] 12.2 `moon.ts`: the moon in the moving water layer at the back of the view, its path of glints laid under it when the camera moves; hidden in the map view
+  - [x] 12.3 Nine spectator boats at anchor, bobbing; placed with `harbour.boatCheck()`
+  - [x] 12.4 Camera flashes from the boats in the fireworks' points, random per boat
+  - [x] 12.5 Real input: defaults, boat check, fireworks with flashes, drags and wheel toggle nothing, proportions, landmarks, framing, `?map`; city unchanged
+  - _Requirements: R23, R24, R25_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

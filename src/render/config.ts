@@ -135,6 +135,26 @@ export const BOATS = {
       offset: 0,
     },
   },
+  /**
+   * Yachts and pleasure boats at anchor watching the fireworks (review 6), in two clusters clear of every route:
+   * off the Avenue of Stars, between the Kowloon shore and the fairway, and off Admiralty, between the fairway and
+   * the Island shore, east of the Star Ferry. Map pixels, length in world units. At anchor they all lie roughly
+   * the same way to the tide, bows east, and swing a few degrees over a couple of minutes.
+   */
+  spectators: [
+    { px: [462, 322], kind: "motor", length: 6, color: 0xe8edf2, turn: 0.1 },
+    { px: [478, 334], kind: "sail", length: 5.5, color: 0xe8edf2, turn: -0.12, dressed: true },
+    { px: [494, 318], kind: "motor", length: 5, color: 0x24324a, turn: 0.05 },
+    { px: [508, 331], kind: "sail", length: 6, color: 0xe8edf2, turn: 0.16 },
+    { px: [524, 320], kind: "motor", length: 4.5, color: 0xe8edf2, turn: -0.08 },
+    { px: [418, 396], kind: "sail", length: 5, color: 0x24324a, turn: 0.2, dressed: true },
+    { px: [432, 401], kind: "motor", length: 6, color: 0xe8edf2, turn: -0.06 },
+    { px: [450, 407], kind: "motor", length: 4.5, color: 0xe8edf2, turn: 0.12 },
+    { px: [467, 404], kind: "sail", length: 5.5, color: 0xe8edf2, turn: -0.15 },
+  ] as readonly { px: [number, number]; kind: "motor" | "sail"; length: number; color: number; turn: number; dressed?: boolean }[],
+  /** How far a boat at anchor swings either way (radians), and how long a swing takes. */
+  anchorSwing: 0.1,
+  anchorSwingSeconds: 140,
 } as const;
 
 /** The Observation Wheel's turning parts (Session 2, review 2). */
@@ -189,6 +209,52 @@ export const FIREWORKS = {
   speed: { peony: 80, ring: 80, palm: 66, willow: 44 },
   flashSize: 120,
   sparkSize: [5.5, 9] as const,
+} as const;
+
+/**
+ * Camera flashes from the spectator boats while the fireworks run (review 6): each boat on its own random
+ * timetable, a flash every few seconds on average and more often during the finale, never two from one boat
+ * closer than `minGap`. Each is a tiny white pop of a tenth of a second.
+ */
+export const CAMERA_FLASHES = {
+  meanGap: 3.4,
+  finaleMeanGap: 1.7,
+  minGap: 0.8,
+  /** No one photographs an empty sky: the first flashes come once the first shells have burst. */
+  firstAfter: 2.6,
+  seconds: 0.11,
+  size: 13,
+  color: 0xffffff,
+  /** Where on the boat: height above the water. */
+  height: 1.6,
+} as const;
+
+/**
+ * The moon (review 6): a near-full supermoon, as on Christmas night 2026 (full on 24 December, about 98.5% lit on
+ * the 25th). It rises in the east-north-east, which from Tsim Sha Tsui is behind the viewer's left shoulder, so
+ * it is drawn in the eastern sky at the left of the view, low over the hills, where it can be seen. It stands at
+ * the back of the view, so the hills, the skyline and the towers always stand in front of it. The disc and its
+ * light on the water (a path of glints under it) are parts of the moving water layer: no draw call of their own.
+ */
+export const MOON = {
+  /** The moon's centre as shares of the window's width and height, and its radius as a share of the height. */
+  x: 0.155,
+  y: 0.115,
+  radius: 0.036,
+  minRadius: 18,
+  maxRadius: 60,
+  /** The glow reaches this many radii out. */
+  glow: 4.2,
+  /** Lit share of the disc: a hair of shadow on the waning limb. */
+  illuminated: 0.985,
+  path: {
+    glints: 80,
+    /** Units of water from the far shore towards the viewer, and the path's half-width at its far and near ends. */
+    length: 135,
+    halfWidth: [0.8, 5.5] as const,
+    brightness: [0.36, 0.07] as const,
+    color: 0xffe8c4,
+  },
 } as const;
 
 /** Santa's sleigh: crosses the sky high over the Island hills now and then. */

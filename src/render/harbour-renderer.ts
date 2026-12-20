@@ -85,6 +85,7 @@ export class HarbourRenderer {
       scene.fog = this.savedFog;
       this.rig.controls.enabled = true;
     }
+    this.harbour.setMoonVisible(!this.topCamera);
     this.fitTopCamera();
     this.dirty = true;
   }

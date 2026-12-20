@@ -1005,27 +1005,30 @@ export function conventionCentre(b: Builder, front: readonly THREE.Vector3[], ba
   const outAt = (u: number): THREE.Vector3 => across(out, u).normalize();
   // Which end is east (smaller x): the big wing goes there.
   const eastFirst = front[0]!.x < front[n - 1]!.x;
+  // Two wings, the larger to the east, meeting low in the middle so the two humps read apart. Each rises steeply
+  // from its ends to a full crown (`lift` below), its front edge sweeping out over the glass.
   const wings = [
-    { from: 0, to: 0.62, rise: 6.2, over: 2.4 },
-    { from: 0.52, to: 1, rise: 3.8, over: 1.6 },
+    { from: 0, to: 0.6, rise: 7.6, over: 3.0 },
+    { from: 0.54, to: 1, rise: 4.8, over: 2.0 },
   ].map((w) => (eastFirst ? w : { ...w, from: 1 - w.to, to: 1 - w.from }));
+  const lift = (t: number): number => Math.pow(Math.sin(Math.PI * t), 0.55);
 
-  const SEG = 10;
+  const SEG = 12;
   const DEPTH = 3;
-  const roofColor = 0x5c6474;
+  const roofColor = 0x8a93a8;
   for (const w of wings) {
     const grid: THREE.Vector3[][] = [];
     for (let i = 0; i <= SEG; i++) {
       const t = i / SEG;
       const u = w.from + (w.to - w.from) * t;
-      const lift = Math.pow(Math.sin(Math.PI * t), 0.8);
+      const l = lift(t);
       const col: THREE.Vector3[] = [];
       for (let j = 0; j <= DEPTH; j++) {
         const s = j / DEPTH;
         // The front edge overhangs the glass and is the highest; the roof falls away towards the back.
         const p = across(front, u).lerp(across(back, u), s * 0.92);
-        if (s === 0) p.addScaledVector(outAt(u), w.over * lift);
-        p.y = wall + 0.3 + w.rise * lift * (1 - 0.55 * s * s);
+        if (s === 0) p.addScaledVector(outAt(u), w.over * l);
+        p.y = wall + 0.3 + w.rise * l * (1 - 0.7 * s * s);
         col.push(p);
       }
       grid.push(col);
@@ -1045,17 +1048,29 @@ export function conventionCentre(b: Builder, front: readonly THREE.Vector3[], ba
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
     b.body.add(g, roofColor);
-    // A faint glow over the roof, so its curve reads at night, and white light along its front edge and ends.
+    // A glow over the roof, brightest along its front, so its curve reads at night; a bright line of white light
+    // along its front edge, a fainter one along the crown behind it, and lines down its ends.
     for (let i = 0; i < SEG; i++) {
-      const a = grid[i]![0]!.clone().setY(grid[i]![0]!.y + 0.05);
-      const c = grid[i + 1]![0]!.clone().setY(grid[i + 1]![0]!.y + 0.05);
-      const d = grid[i + 1]![DEPTH]!.clone().setY(grid[i + 1]![DEPTH]!.y + 0.05);
-      const e = grid[i]![DEPTH]!.clone().setY(grid[i]![DEPTH]!.y + 0.05);
-      b.glow.quad(a, c, d, e, COOL, [0.16, 0.16, 0.04, 0.04]);
-      litEdge(b.glow, grid[i]![0]!, grid[i + 1]![0]!, 0.34, WHITE, 1);
+      const up = (q: THREE.Vector3): THREE.Vector3 => q.clone().setY(q.y + 0.05);
+      for (let j = 0; j < DEPTH; j++) {
+        const f = 1 - j / DEPTH;
+        b.glow.quad(up(grid[i]![j]!), up(grid[i + 1]![j]!), up(grid[i + 1]![j + 1]!), up(grid[i]![j + 1]!), COOL, [0.3 * f, 0.3 * f, 0.3 * (f - 1 / DEPTH), 0.3 * (f - 1 / DEPTH)]);
+      }
+      litEdge(b.glow, grid[i]![0]!, grid[i + 1]![0]!, 0.55, WHITE, 1.15);
+      litEdge(b.glow, grid[i]![1]!, grid[i + 1]![1]!, 0.22, WHITE, 0.55);
     }
-    for (const end of [0, SEG]) for (let j = 0; j < DEPTH; j++) litEdge(b.glow, grid[end]![j]!, grid[end]![j + 1]!, 0.2, WHITE, 0.7);
+    for (const end of [0, SEG]) for (let j = 0; j < DEPTH; j++) litEdge(b.glow, grid[end]![j]!, grid[end]![j + 1]!, 0.3, WHITE, 0.9);
     b.show?.ring(grid.map((col) => col[0]!), 0.26);
+    // The underside of the overhang, lit by the hall below it: a warm band between the glass and the roof's edge.
+    for (let i = 0; i < SEG; i++) {
+      const u0 = w.from + ((w.to - w.from) * i) / SEG;
+      const u1 = w.from + ((w.to - w.from) * (i + 1)) / SEG;
+      const e0 = grid[i]![0]!;
+      const e1 = grid[i + 1]![0]!;
+      const g0 = across(front, u0).setY(Math.max(wall, e0.y - 0.9));
+      const g1 = across(front, u1).setY(Math.max(wall, e1.y - 0.9));
+      b.glow.quad(g0, g1, e1.clone().setY(e1.y - 0.08), e0.clone().setY(e0.y - 0.08), 0xffe8c8, [0.5, 0.5, 0.22, 0.22]);
+    }
   }
 
   // The glass front, lit from inside, from the ground up to the underside of the roof, with two floor lines.
@@ -1064,7 +1079,7 @@ export function conventionCentre(b: Builder, front: readonly THREE.Vector3[], ba
     for (const w of wings) {
       if (u < w.from || u > w.to) continue;
       const t = (u - w.from) / (w.to - w.from);
-      y = Math.max(y, wall + 0.3 + w.rise * Math.pow(Math.sin(Math.PI * t), 0.8) - 0.25);
+      y = Math.max(y, wall + 0.3 + w.rise * lift(t) - 0.25);
     }
     return y;
   };
@@ -1076,13 +1091,15 @@ export function conventionCentre(b: Builder, front: readonly THREE.Vector3[], ba
     const c = across(front, u1).addScaledVector(outAt(u1), 0.05);
     const h0 = roofAt(u0);
     const h1 = roofAt(u1);
-    b.glow.quad(a.clone().setY(0.2), c.clone().setY(0.2), c.clone().setY(h1), a.clone().setY(h0), 0x9fb0d8, [0.3, 0.3, 0.12, 0.12]);
+    // The hall is brightly lit inside: warm white low down, cooler up under the roof.
+    b.glow.quad(a.clone().setY(0.2), c.clone().setY(0.2), c.clone().setY(3.2), a.clone().setY(3.2), 0xfff0d8, [0.78, 0.78, 0.6, 0.6]);
+    if (h0 > 3.3 || h1 > 3.3) b.glow.quad(a.clone().setY(3.2), c.clone().setY(3.2), c.clone().setY(h1), a.clone().setY(h0), 0xdce6ff, [0.6, 0.6, 0.32, 0.32]);
     // Mullions: thin lines up the glass, so it reads as a glass wall and not a solid one.
-    litEdge(b.glow, a.clone().setY(0.3), a.clone().setY(h0 - 0.15), 0.08, WARM_WHITE, 0.45);
-    for (const fy of [1.4, 2.8]) litEdge(b.glow, a.clone().setY(fy), c.clone().setY(fy), 0.12, WARM, 0.55);
-    if (i % 4 === 1) b.mirror({ x: a.x, y: 1.5, z: a.z, width: 1.4, color: 0xeaf0ff, strength: 0.7, always: true });
+    litEdge(b.glow, a.clone().setY(0.3), a.clone().setY(h0 - 0.15), 0.08, WARM_WHITE, 0.6);
+    for (const fy of [1.4, 2.8]) litEdge(b.glow, a.clone().setY(fy), c.clone().setY(fy), 0.12, WARM, 0.8);
+    if (i % 2 === 1) b.mirror({ x: a.x, y: 1.5, z: a.z, width: 1.6, color: 0xfff0d8, strength: 0.9, always: true });
   }
   const centre = outline.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / outline.length);
   const width = front[0]!.distanceTo(front[n - 1]!);
-  return { kind: "landmark", name: "Convention and Exhibition Centre", x: centre.x, z: centre.z, halfWidth: width / 2, height: wall + 0.3 + 6.2 };
+  return { kind: "landmark", name: "Convention and Exhibition Centre", x: centre.x, z: centre.z, halfWidth: width / 2, height: wall + 0.3 + 7.6 };
 }

@@ -60,6 +60,7 @@ harbour.limits()        // drives the camera and the pan past every limit and re
 - Review 3: Christmas lights and pictures in lights (trees, stars, snowflakes, bells, wreaths, gifts, XMAS, NOEL) on many waterfront buildings of both shores; a 256-drone show of a tree, a star, a snowflake, a heart and MERRY CHRISTMAS; bigger fireworks with a three-wave finale; a cruise liner sailing through.
 - Review 4: the building lights and pictures are larger and glow, so they read at the default zoom; Two IFC and ICC wear scrolling light text, cycling 聖誕快樂, MERRY XMAS and I ♥ HK.
 - Review 5: the text now runs down Two IFC and ICC, large characters stacked one above the next in LED strips on dark glass; Two IFC's crown glows and, during the fireworks, it fires fans from its crown and sides that draw a Christmas tree, with small gold fans from two Wan Chai rooftops; the Convention and Exhibition Centre and The Center (with slowly colour-changing neon) are added, and Central Plaza has gold light strips and a long spire.
+- Review 6: a near-full supermoon low in the eastern sky, as on Christmas night 2026, with a faint path of moonlight on the water; the Convention Centre brighter, with sharper, higher roof wings; nine yachts and pleasure boats at anchor in two clusters, bobbing gently, with tiny camera flashes popping from them at random while the fireworks run.
 
 See `.kiro/specs/session-2-live/`.
 

@@ -23,6 +23,7 @@ import { DroneShow } from "./drone-show";
 import { buildFestiveLights, FestiveBatch, type FestiveLights } from "./festive-lights";
 import { Marquee } from "./marquee";
 import { CenterNeon } from "./center-neon";
+import { Moon } from "./moon";
 import { twoIfcHalfWidthAt } from "./landmarks";
 import { ISLAND_SHORE } from "./shore";
 import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
@@ -56,6 +57,7 @@ export interface HarbourParts {
   /** Scrolling light text round Two IFC and ICC, drawn in the festive layer. */
   readonly marquee: Marquee;
   readonly centerNeon: CenterNeon;
+  readonly moon: Moon;
   /** Everything small that moves (boats, the Wheel, the sleigh, the tram), in three shared meshes. */
   readonly dynamic: DynamicLayers;
   readonly fleet: Fleet;
@@ -160,6 +162,8 @@ export class HarbourScene {
     };
     dynamic.water.mesh.renderOrder = 2;
     const fleet = new Fleet(dynamic);
+    // The moon low in the eastern sky, and its light on the water, placed again whenever the camera moves.
+    const moonAndPath = new Moon(dynamic.water);
     const wheel = new Wheel(dynamic);
     const sleigh = new Sleigh(dynamic);
     const drones = new DroneShow();
@@ -178,6 +182,7 @@ export class HarbourScene {
     const fireworks = new Fireworks({
       twoIfc: { x: twoIfcRecord.x, z: twoIfcRecord.z, heading: ISLAND_SHORE.headingAt(twoIfcRecord.x), halfWidthAt: twoIfcHalfWidthAt },
       rooftops,
+      spectators: fleet.spectators,
     });
 
     const treeColors = [0xe83a3a, 0xffc94a, 0x3fd36a, 0xfff0d0, 0xffc94a];
@@ -274,6 +279,7 @@ export class HarbourScene {
       festive,
       marquee,
       centerNeon,
+      moon: moonAndPath,
       dynamic,
       fleet,
       wheel,
@@ -322,6 +328,11 @@ export class HarbourScene {
    * For people who ask for reduced motion: the windows and strings stop changing and the sleigh stays away. The
    * boats, the Wheel and anything the user turns on still move.
    */
+  /** The map view has no sky, so no moon and no moonlight on the water. */
+  setMoonVisible(on: boolean): void {
+    this.parts.moon.setVisible(on);
+  }
+
   setAmbientMotion(on: boolean): void {
     this.ambientMotion = on;
     this.parts.sleigh.setEnabled(on);
@@ -380,6 +391,7 @@ export class HarbourScene {
     // The drones fly while the tree's light show is on.
     p.drones.set(p.treeShow.isOn);
     if (p.drones.isAnimating) p.drones.update(dt, this.time, camera);
+    p.moon.update(camera as THREE.OrthographicCamera);
     this.updateLayers();
     if (p.treeShow.isAnimating) p.treeShow.update(dt, camera, pixelRatio, zoom);
     return true;

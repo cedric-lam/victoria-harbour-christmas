@@ -1,6 +1,6 @@
 # Session 2: Live scene - Requirements
 
-Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), review 3 enriched it further (R13 to R16), review 4 made the building lights readable and added scrolling text on two towers (R17, R18), and review 5 turned that text vertical and added tower fireworks and three Island landmarks (R19 to R22). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
+Session 1 (the static scene, PR #1) is merged into `main`. This session makes the scene live with four features. Review 1 added panning (R6), review 2 made the whole scene richer (R7 to R12), review 3 enriched it further (R13 to R16), review 4 made the building lights readable and added scrolling text on two towers (R17, R18), review 5 turned that text vertical and added tower fireworks and three Island landmarks (R19 to R22), and review 6 added the moon, spectator boats and a brighter Convention Centre (R23 to R25). Everything from Session 1 stays as it is: the traced terrain, both dense shores, every landmark at its position, the natural night palette, the tree's size and sight lines, orbit and zoom, `?map`, and the `harbour.proportions()`, `landmarks()` and `framing()` checks.
 
 ### R1. Snow toggle
 
@@ -129,9 +129,24 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 2. Neon round every few floors SHALL change colour slowly, a wave of colour climbing the tower, using only the approved palette (red, amber, gold, warm white, blue-white, blue, green), in an order that never passes through teal or magenta.
 3. The rest of the city is unchanged: ordinary buildings on the new landmarks' plots are left out without changing any other building.
 
+### R23. Convention Centre brighter and more recognisable (review 6)
+
+1. The hall's interior glow and the roof wings' outlines SHALL be noticeably brighter, and the two curved wings sharper (higher, meeting low in the middle, their front edges sweeping out), so the silhouette reads at the default zoom. It stays low and wide on the Wan Chai waterfront in front of Central Plaza.
+
+### R24. The moon (review 6)
+
+1. A large, near-full moon (a supermoon, about 98.5% lit, as on Christmas night 2026) SHALL hang low in the eastern sky, warm white with a soft glow, behind the hills and the skyline: nothing in the scene is ever hidden by it, and it never covers the towers' text.
+2. The real moon rises in the east-north-east, which from Tsim Sha Tsui is behind the viewer, so it is drawn in the eastern sky at the left of the view. It is fixed on the screen, like the stars; it does not move or change, so reduced motion needs nothing.
+3. A subtle path of moonlight SHALL lie on the water under it, from the far shore towards the viewer, laid again when the camera moves and never on land. The map view shows neither. No new draw call.
+
+### R25. Spectator boats and camera flashes (review 6)
+
+1. Nine small yachts and pleasure boats SHALL be at anchor in two clusters (off the Avenue of Stars, and off Admiralty east of the Star Ferry), clear of every route: warm cabin lights, anchor lights, Christmas lights on two of the sailing yachts, gentle bobbing and a slow swing on the anchor. `harbour.boatCheck()` stays `ok` with them, at least 3 units from every other boat.
+2. While the fireworks run, tiny white camera flashes SHALL pop from the boats: each about a tenth of a second, each boat on its own random timetable (a few seconds apart on average, more often in the finale), never in step, never strobing. No flashes when the fireworks are off. No new draw call.
+
 ### R5. Performance
 
-1. At most about 24 draw calls (review 3 budget). Reviews 4 and 5 add none. After review 5: default 21 calls and 116,801 triangles, Symphony 22 and 118,061, fireworks 22, tree show 24, all three shows 26 and 118,063. After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
+1. At most about 24 draw calls (review 3 budget). Reviews 4 to 6 add none. After review 6: default 21 calls and 118,639 triangles, Symphony 22 and 119,907, fireworks 22, tree show 24, all three shows 26 and 119,909. After review 3: default 21, Symphony on 22, fireworks 22, tree show with drones 24; all three shows at once 26. After review 2 it was 20: the twinkling lights add one, and the moving things (all the boats except the Star Ferry, the Wheel, the sleigh, the drones and the tram) add three shared meshes. The Symphony adds one only while it is on (21), the fireworks one only while they run (21), and the tree show two (22, with the drones).
 2. Triangles stay under 120,000 (117,075 in the default view after review 3, 118,291 with the Symphony on).
 3. The CPU cost of moving things each frame SHALL be measured and reported. Smoothness on the Surface Laptop 4 is for the user to verify: there is no GPU in the sandbox.
 
@@ -142,6 +157,7 @@ Session 1 (the static scene, PR #1) is merged into `main`. This session makes th
 3. `harbour.ferryCheck()` returns `ok: true` for a whole round trip.
 4. A real click on the tree starts the show and a second click stops it; a drag that starts on the tree does not.
 5. No audio context exists until the music button is clicked; it plays after, and stops at once.
+11. Review 6: the moon is drawn and its path has glints on the water in the default view, and neither shows in the map view; `harbour.boatCheck()` is `ok` with the nine spectator boats; the fireworks programme has camera flashes from them, none from the same boat within 0.8 s.
 10. Review 5: both towers show all three messages vertically; Two IFC's fans and the rooftop fans fire during the show; `harbour.landmarks()` places the Convention Centre and The Center within 20 px of their real positions; every other building is where it was.
 9. Review 4: the building pictures read at the default zoom; both towers scroll all three messages (`harbour.richness()` and `harbour.live()` report them); draw calls are unchanged.
 8. Review 3: the building lights show on both shores, the drone show flies all five pictures and lands when the tree show stops, the fireworks run about 28 s and end by themselves, and the cruise ship passes with `harbour.boatCheck()` still `ok: true`.

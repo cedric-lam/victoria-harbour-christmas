@@ -157,6 +157,29 @@ One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 
 - The Center at map (291, 404): chamferedSquare 4.4, shaft to 34, three steps to 41.6, mast to 50. 22 neon loops (every 1.6 units, then the steps), 2,360 points in the festive layer; `CenterNeon` writes one colour per loop each frame, a 44 s round of 11 colours, each loop 0.07 of a step behind the one below.
 - Both are built after the city with their own random numbers (`buildLaterLandmarks`). Ordinary Island buildings on their plots are still worked out by `ghostBuilding` (same random numbers used, nothing drawn), so the other 1,109 buildings are exactly as before; 16 were left out. Festive pictures: 62 (3 were on the left-out buildings).
 
+## Review 6: the moon, spectator boats, a brighter Convention Centre
+
+### The moon (`moon.ts`, `MOON`)
+
+- A first try painted the moon on a canvas behind the 3D canvas, like the stars. It did not show: the haze wall is additive, and additive blending also adds to the canvas's alpha, so the sky area of the 3D canvas is nearly opaque. The moon is instead in the scene, so the hills and buildings hide it by depth.
+- The disc is a camera-facing fan (24 segments, four rings of shaded vertex colour: limb darkening, soft maria, a hair of shadow on the waning limb for 98.5% lit) and a glow of four rings out to 4.2 radii. It is a part of the moving water layer (additive, no fog) placed 40 units in front of the far plane at screen (15.5%, 11.5%), with a radius of 3.6% of the view's height whatever the zoom. It is placed again only when the camera moves.
+- The path: 80 glints on the water along the screen column under the moon, from where the water starts below the far shore, up to 135 units towards the viewer, 0.8 to 5.5 half-width, brightness 0.36 far to 0.07 near. Glints that would touch land are left out. 77 lie on the water in the default view.
+- The map view hides both. About 420 triangles in all.
+
+### Spectator boats (`boats.ts`, `BOATS.spectators`)
+
+- Nine boats, four sailing yachts and five motor yachts, 4.5 to 6 long, on `AnchoredRoute`: fixed position, bows east, swinging ±0.1 rad over 140 s. At anchor they also rise and fall (0.07) and pitch (0.03 rad) as well as roll, each on its own phase. No wake; fewer glints than the moving boats.
+- Off the Avenue of Stars between the Kowloon shore and the fairway, and off Admiralty between the cruise lane and the Island shore, east of the Star Ferry. Checked with `harbour.boatCheck()`: closest approach 3.14 between two spectators, at least 3.96 from every moving boat.
+
+### Camera flashes (`fireworks.ts`, `CAMERA_FLASHES`)
+
+- A new kind `camera` in the fireworks' points: one point each, 13 px, white, gone in 0.11 s. Each boat gets its own timetable: first flash after 2.6 s, then gaps of 0.8 s plus an exponential spread (mean 3.4 s, 1.7 s once the finale starts), a random place on its deck. 85 flashes, at most three lit at once. No sound.
+
+### Convention Centre
+
+- Wings: rise 7.6 (east) and 4.8 (west), overhang 3.0 and 2.0, profile `sin^0.55` (steeper ends), back falling faster, so the two humps and the low middle read. Roof paler (`0x8a93a8`) with a glow brightest at the front; front edge 0.55 wide at 1.15, a second line along the crown, brighter end lines; a warm lit soffit under the overhang.
+- Glass: warm white 0.78 to 0.6 up to 3.2, cool white under the roof, brighter mullions and floor lines, reflections every second bay.
+
 ## HUD
 
 The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
@@ -165,6 +188,11 @@ The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`
 
 | State | Calls | Triangles |
 | --- | --- | --- |
+| Default view (review 6) | 21 | 118,639 |
+| Symphony on (review 6) | 22 | 119,907 |
+| Fireworks running (review 6) | 22 | 118,639 |
+| Tree show and drones (review 6) | 24 | 118,641 |
+| Tree show, Symphony and fireworks together (review 6) | 26 | 119,909 |
 | Default view (review 5) | 21 | 116,801 |
 | Symphony on (review 5) | 22 | 118,061 |
 | Fireworks running (review 5) | 22 | 116,801 |

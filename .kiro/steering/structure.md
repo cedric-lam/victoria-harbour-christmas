@@ -36,6 +36,7 @@ src/
     festive-lights.ts Christmas bulbs on waterfront buildings: rooflines, corner strings, pictures in lights; one Points mesh
     marquee.ts       The light text stacked down Two IFC and ICC: LED strips in the festive layer, pages that hold then scroll up, colours written each frame
     marquee-font.ts  The text's bitmap font: hand-drawn 聖誕快樂, a 5 by 7 Latin font doubled, the heart shape, stacked one character above the next
+    moon.ts          The moon (a camera-facing disc and glow at the back of the view) and its path of glints on the water, both in the moving water layer
     center-neon.ts   The Center's neon loops in the festive layer, a slow wave of colour climbing the tower
     drone-show.ts    The drone show: 256 drones flying five pictures, with reflections; one Points mesh
     symphony.ts      Symphony of Lights: lasers, searchlights and colour-changing outlines, off until asked
