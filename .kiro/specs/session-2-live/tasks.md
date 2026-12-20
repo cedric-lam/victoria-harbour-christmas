@@ -64,6 +64,12 @@
   - [x] 12.4 Camera flashes from the boats in the fireworks' points, random per boat
   - [x] 12.5 Real input: defaults, boat check, fireworks with flashes, drags and wheel toggle nothing, proportions, landmarks, framing, `?map`; city unchanged
   - _Requirements: R23, R24, R25_
+- [x] 13. Moon button, quieter moon, airliners (review 7)
+  - [x] 13.1 Moon button in the HUD, on by default; `Moon.setOn` and `setMapView`
+  - [x] 13.2 Moon smaller and dimmer with a softer halo; path fainter
+  - [x] 13.3 `aircraft.ts`: two airliners with navigation lights, strobes, beacon, landing glow; timetables with gaps; off under reduced motion
+  - [x] 13.4 Real input: Moon button off and on changes only the moon; planes cross and leave; defaults, boat check, drags and wheel, proportions, landmarks, framing, `?map`
+  - _Requirements: R26, R27, R28_
 - [x] 6. Verify
   - [x] 6.1 `npm run build` passes; dev tools not in the bundle
   - [x] 6.2 Headless checks with real mouse input (snow button, tree hover, click, drags, music button), reduced-motion emulation, `ferryCheck`, proportions, landmarks, framing, wheel zoom

@@ -180,14 +180,35 @@ One `Points` mesh, hidden when off, all motion in the shader. 35 shells in 27.7 
 - Wings: rise 7.6 (east) and 4.8 (west), overhang 3.0 and 2.0, profile `sin^0.55` (steeper ends), back falling faster, so the two humps and the low middle read. Roof paler (`0x8a93a8`) with a glow brightest at the front; front edge 0.55 wide at 1.15, a second line along the crown, brighter end lines; a warm lit soffit under the overhang.
 - Glass: warm white 0.78 to 0.6 up to 3.2, cool white under the roof, brighter mullions and floor lines, reflections every second bay.
 
+## Review 7: moon button, a quieter moon, airliners
+
+### Moon button (`hud.ts`, `moon.ts`)
+
+`Hud.moon` is a toggle like the others, on at start. `Moon` keeps two flags, the button and the map view, and shows the disc and the path only when the button is on and the map view is off. Turning it off folds the disc's part and clears the path's glints; nothing else is touched.
+
+### A quieter moon (`MOON`)
+
+Radius 2.9% of the view's height, y 12%, face brightness 0.78, halo 0.13 at the limb falling to nothing at 3.4 radii over four rings; path brightness 0.27 far to 0.05 near.
+
+### Airliners (`aircraft.ts`, `AIRCRAFT`)
+
+- Each plane is four parts of the moving layers: the airframe with its steady lights (glow layer, about 75 triangles), the two wingtip strobes and the beacon (glow layer, shown only while they flash), and the landing-light glow (water layer, additive, a soft disc turned to face the camera, 2.2 units across times the plane's scale).
+- Eastbound: z -120 over the Island hills, climbing from 80 to 88, 56 s to cross 680 units, every 150 s from 14 s. Westbound: z 60 over Kowloon, descending from 268 to 263, 72 s, every 196 s from 86 s, scale 1.15, brighter landing lights. Heights were chosen by projecting through the default camera: about 25 to 60 px from the top of a 1,002 px view. The highest fireworks are at about 96 px and the sleigh at about 94 px in the middle of the view; the drone show is at about 575 px.
+- Strobes double-flash (0.06 s, again at 0.16 s) every 1.4 s; the beacon flashes 0.14 s every 1.05 s; each plane is out of step with the other. The planes run on the scene clock and are switched off with the sleigh under reduced motion. About 320 triangles for both.
+
 ## HUD
 
-The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
+The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. Review 7 adds `#toggle-moon` (on at start) between Snow and Symphony. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
 
 ## Draw calls
 
 | State | Calls | Triangles |
 | --- | --- | --- |
+| Default view (review 7) | 21 | 118,959 |
+| Symphony on (review 7) | 22 | 120,227 |
+| Fireworks running (review 7) | 22 | 118,959 |
+| Tree show and drones (review 7) | 24 | 118,961 |
+| Tree show, Symphony and fireworks together (review 7) | 26 | 120,229 |
 | Default view (review 6) | 21 | 118,639 |
 | Symphony on (review 6) | 22 | 119,907 |
 | Fireworks running (review 6) | 22 | 118,639 |

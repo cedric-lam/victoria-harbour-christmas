@@ -239,12 +239,12 @@ export const CAMERA_FLASHES = {
 export const MOON = {
   /** The moon's centre as shares of the window's width and height, and its radius as a share of the height. */
   x: 0.155,
-  y: 0.115,
-  radius: 0.036,
-  minRadius: 18,
-  maxRadius: 60,
-  /** The glow reaches this many radii out. */
-  glow: 4.2,
+  y: 0.12,
+  radius: 0.029,
+  /** Brightness of the face (1 is full), and of the glow next to the limb; the glow reaches `glow` radii out. */
+  face: 0.78,
+  halo: 0.13,
+  glow: 3.4,
   /** Lit share of the disc: a hair of shadow on the waning limb. */
   illuminated: 0.985,
   path: {
@@ -252,9 +252,29 @@ export const MOON = {
     /** Units of water from the far shore towards the viewer, and the path's half-width at its far and near ends. */
     length: 135,
     halfWidth: [0.8, 5.5] as const,
-    brightness: [0.36, 0.07] as const,
+    brightness: [0.27, 0.05] as const,
     color: 0xffe8c4,
   },
+} as const;
+
+/**
+ * Airliners crossing the sky above the harbour (review 7): one eastbound departure over the Island, climbing, one
+ * westbound arrival over Kowloon, descending, at different heights and speeds. Each flies along the default
+ * camera's horizontal, so it crosses the view level, in the strip of sky above the highest fireworks and well
+ * above the drone show, then is gone for a while. World units; seconds.
+ */
+export const AIRCRAFT = {
+  planes: [
+    // Over the Island hills, climbing; in the default view it crosses about 25 to 50 px from the top.
+    { name: "Eastbound departure", eastbound: true, z: -120, y: [80, 88] as const, crossSeconds: 56, period: 150, start: 14, scale: 1, landingLight: 0.55 },
+    // High over Kowloon, nearer the viewer, descending; about 45 to 60 px from the top, above the sleigh.
+    { name: "Westbound arrival", eastbound: false, z: 60, y: [268, 263] as const, crossSeconds: 72, period: 196, start: 86, scale: 1.15, landingLight: 1 },
+  ] as readonly { name: string; eastbound: boolean; z: number; y: readonly [number, number]; crossSeconds: number; period: number; start: number; scale: number; landingLight: number }[],
+  /** How far either side of the middle of the view a crossing starts and ends: well off screen. */
+  reach: 340,
+  /** White strobes: a double flash every `period` seconds. A red beacon: one flash every `beacon` seconds. */
+  strobe: { period: 1.4, flash: 0.06, second: 0.16 },
+  beacon: { period: 1.05, flash: 0.14 },
 } as const;
 
 /** Santa's sleigh: crosses the sky high over the Island hills now and then. */

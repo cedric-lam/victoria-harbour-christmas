@@ -27,6 +27,10 @@ const hud = new Hud(document.body, {
   mapView: params.has("map"),
   snowOn: !reducedMotion?.matches,
   onSnow: setSnow,
+  onMoon: (on) => {
+    renderer.harbour.setMoonOn(on);
+    renderer.invalidate();
+  },
   // The Symphony of Lights and the fireworks are off until clicked.
   onSymphony: (on) => {
     parts.symphony.set(on);

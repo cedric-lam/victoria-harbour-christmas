@@ -24,6 +24,7 @@ import { buildFestiveLights, FestiveBatch, type FestiveLights } from "./festive-
 import { Marquee } from "./marquee";
 import { CenterNeon } from "./center-neon";
 import { Moon } from "./moon";
+import { Aircraft } from "./aircraft";
 import { twoIfcHalfWidthAt } from "./landmarks";
 import { ISLAND_SHORE } from "./shore";
 import { centralDisplay, islandStrings, kowloonStrings } from "./decorations";
@@ -58,6 +59,7 @@ export interface HarbourParts {
   readonly marquee: Marquee;
   readonly centerNeon: CenterNeon;
   readonly moon: Moon;
+  readonly aircraft: Aircraft;
   /** Everything small that moves (boats, the Wheel, the sleigh, the tram), in three shared meshes. */
   readonly dynamic: DynamicLayers;
   readonly fleet: Fleet;
@@ -164,6 +166,7 @@ export class HarbourScene {
     const fleet = new Fleet(dynamic);
     // The moon low in the eastern sky, and its light on the water, placed again whenever the camera moves.
     const moonAndPath = new Moon(dynamic.water);
+    const aircraft = new Aircraft(dynamic);
     const wheel = new Wheel(dynamic);
     const sleigh = new Sleigh(dynamic);
     const drones = new DroneShow();
@@ -280,6 +283,7 @@ export class HarbourScene {
       marquee,
       centerNeon,
       moon: moonAndPath,
+      aircraft,
       dynamic,
       fleet,
       wheel,
@@ -330,12 +334,18 @@ export class HarbourScene {
    */
   /** The map view has no sky, so no moon and no moonlight on the water. */
   setMoonVisible(on: boolean): void {
-    this.parts.moon.setVisible(on);
+    this.parts.moon.setMapView(!on);
+  }
+
+  /** The moon button. */
+  setMoonOn(on: boolean): void {
+    this.parts.moon.setOn(on);
   }
 
   setAmbientMotion(on: boolean): void {
     this.ambientMotion = on;
     this.parts.sleigh.setEnabled(on);
+    this.parts.aircraft.setEnabled(on);
   }
 
   /** The firework launches and bursts that happened since the last call. */
@@ -348,6 +358,11 @@ export class HarbourScene {
   /** Seconds on the clock the twinkling lights and the sleigh run on. */
   get ambientClock(): number {
     return this.ambientTime;
+  }
+
+  /** Seconds since the scene started: the Wheel, the sleigh and the planes run on it. */
+  get sceneClock(): number {
+    return this.time;
   }
 
   /** Seconds on the boats' shared clock. */
@@ -385,6 +400,7 @@ export class HarbourScene {
     p.centerNeon.update(this.ambientTime);
     p.wheel.update(this.time);
     p.sleigh.update(this.time);
+    p.aircraft.update(this.time, camera);
     p.tram.update(this.time);
     if (p.fireworks.isAnimating) this.fireworkEvents.push(...p.fireworks.update(dt, camera, pixelRatio, zoom));
     if (p.symphony.isAnimating) p.symphony.update(dt);

@@ -46,7 +46,7 @@ function moonGeometry(): THREE.BufferGeometry {
     const r = Math.hypot(p.x, p.y);
     // Limb darkening, and a hair of shadow on the waning (right) limb: it is 98.5% lit.
     const limb = 1 - 0.16 * Math.pow(r, 3) - (p.x > 0 ? (1 - M.illuminated) * 6 * Math.pow(r, 6) * p.x : 0);
-    return 0.93 * limb * moonShade(p.x, p.y);
+    return M.face * limb * moonShade(p.x, p.y);
   };
   for (let i = 0; i < rings.length - 1; i++) {
     for (let k = 0; k < SEG; k++) {
@@ -60,10 +60,10 @@ function moonGeometry(): THREE.BufferGeometry {
   }
   // The glow: from the limb out to `MOON.glow` radii.
   const glowRings: readonly (readonly [number, number])[] = [
-    [1, 0.2],
-    [1.3, 0.085],
-    [1.8, 0.035],
-    [2.7, 0.012],
+    [1, M.halo],
+    [1.25, M.halo * 0.42],
+    [1.7, M.halo * 0.16],
+    [2.4, M.halo * 0.05],
     [M.glow, 0],
   ];
   for (let i = 0; i < glowRings.length - 1; i++) {
@@ -87,6 +87,9 @@ export class Moon {
   private readonly q = new THREE.Quaternion();
   private readonly last = new Float64Array(34);
   private shown = true;
+  /** The moon button, and the map view: the moon shows when the button is on and the map view is off. */
+  private on = true;
+  private mapView = false;
 
   constructor(layer: DynamicLayer) {
     this.disc = layer.add(moonGeometry());
@@ -102,9 +105,25 @@ export class Moon {
     return this.shown;
   }
 
+  /** True when the moon button is on. */
+  get isOn(): boolean {
+    return this.on;
+  }
+
+  /** The moon button: hides or shows the moon and its light on the water, and nothing else. */
+  setOn(on: boolean): void {
+    this.on = on;
+    this.refresh();
+  }
+
   /** The map view has no sky, so no moon and no moonlight on the water. */
-  setVisible(on: boolean): void {
-    this.shown = on;
+  setMapView(on: boolean): void {
+    this.mapView = on;
+    this.refresh();
+  }
+
+  private refresh(): void {
+    this.shown = this.on && !this.mapView;
     this.last[0] = NaN;
   }
 

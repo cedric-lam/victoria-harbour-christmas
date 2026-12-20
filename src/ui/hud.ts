@@ -12,13 +12,15 @@ export interface HudOptions {
   readonly mapView: boolean;
   readonly snowOn: boolean;
   readonly onSnow: (on: boolean) => void;
+  readonly onMoon: (on: boolean) => void;
   readonly onSymphony: (on: boolean) => void;
   readonly onFireworks: (on: boolean) => void;
   readonly onMusic: (on: boolean) => void;
 }
 
 /**
- * A dim caption in the bottom-left corner, dim on/off buttons (snow, the Symphony of Lights, fireworks and music)
+ * A dim caption in the bottom-left corner, dim on/off buttons (snow, the moon, the Symphony of Lights, fireworks and
+ * music)
  * in the bottom-right, and an
  * optional dim stats line (add `?stats` to the address). Plain DOM, no framework. The colours are set in
  * index.html and are deliberately dark.
@@ -26,6 +28,7 @@ export interface HudOptions {
 export class Hud {
   private readonly stats: HTMLElement | null;
   readonly snow: Toggle;
+  readonly moon: Toggle;
   readonly symphony: Toggle;
   readonly fireworks: Toggle;
   readonly music: Toggle;
@@ -42,6 +45,8 @@ export class Hud {
     controls.id = "controls";
     parent.appendChild(controls);
     this.snow = toggle(controls, "snow", "Snow", options.snowOn, options.onSnow);
+    // The moon is on by default; the button hides it and its light on the water, and nothing else.
+    this.moon = toggle(controls, "moon", "Moon", true, options.onMoon);
     this.symphony = toggle(controls, "symphony", "Symphony", false, options.onSymphony);
     this.fireworks = toggle(controls, "fireworks", "Fireworks", false, options.onFireworks);
     this.music = toggle(controls, "music", "Music", false, options.onMusic);

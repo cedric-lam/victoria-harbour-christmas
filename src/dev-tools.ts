@@ -533,6 +533,7 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         fireworkTowerFans: p.fireworks.fanCount,
         spectatorBoats: p.fleet.spectators.length,
         moonVisible: p.moon.visible,
+        planes: p.aircraft.count,
         moonPathGlints: p.moon.pathGlints,
         cameraFlashes: p.fireworks.flashCount,
         marqueeLeds: p.marquee.ledCount,
@@ -592,6 +593,10 @@ export function createDevTools(renderer: HarbourRenderer, live: LiveHandles) {
         marqueeTwoIfc: parts.marquee.messageAt(0, renderer.harbour.ambientClock),
         marqueeIcc: parts.marquee.messageAt(1, renderer.harbour.ambientClock),
         sleighInSky: parts.sleigh.poseAt(renderer.harbour.ambientClock) !== null,
+        planesInSky: parts.aircraft.inSky(renderer.harbour.sceneClock),
+        moonOn: parts.moon.isOn,
+        moonVisible: parts.moon.visible,
+        moonButton: live.hud.moon.element.textContent,
         boatClock: +renderer.harbour.boatTime.toFixed(1),
       };
     },
