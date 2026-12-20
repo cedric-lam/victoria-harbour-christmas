@@ -198,7 +198,7 @@ Radius 2.9% of the view's height, y 12%, face brightness 0.78, halo 0.13 at the 
 
 ## HUD
 
-The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. They are dark blue-grey text on a nearly transparent dark fill with a thin dark border, and nothing brightens on hover beyond a shade. Review 7 adds `#toggle-moon` (on at start) between Snow and Symphony. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
+The bottom-right corner has four dim buttons (`#toggle-snow`, `#toggle-symphony`, `#toggle-fireworks`, `#toggle-music`) with `aria-pressed`. Since the Pages change they have bold 13 px soft blue-grey labels (`#a9b6d0` on, `#7d8aa6` off) on a near-opaque dark fill (`rgba(6, 9, 18, 0.9)`) with a thin dark border, so they read over the scene; nothing brightens on hover beyond a shade. Review 7 adds `#toggle-moon` (on at start) between Snow and Symphony. The caption reads "drag to orbit · right-drag or two-finger drag to pan · scroll or pinch to zoom · click the tree".
 
 ## Draw calls
 

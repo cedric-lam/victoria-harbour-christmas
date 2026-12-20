@@ -2,6 +2,8 @@
 
 A low-poly 3D night scene of Victoria Harbour at Christmas, in the browser. It is made with TypeScript, Three.js and Vite, and uses no image, model or font files.
 
+**Live:** https://cedric-lam.github.io/victoria-harbour-christmas/
+
 The scene: Victoria Harbour seen from a high oblique aerial view, with both shores in the frame. The coastline is traced from a map of the real harbour: the Tsim Sha Tsui peninsula, West Kowloon and Hung Hom on one side, and the Island shore from Sheung Wan to North Point on the other. The landmarks stand at their real positions: ICC faces Two IFC across the narrowest part, with Bank of China, Cheung Kong Center II, The Henderson, Central Plaza, the Observation Wheel, Harbour City, the Cultural Centre, K11 MUSEA, Rosewood (Victoria Dockside) and the Peninsula, and a Christmas tree and the clock tower on the Tsim Sha Tsui tip. Across the water is the dense Hong Kong Island skyline, with Two IFC far taller than the rest, Bank of China Tower, Central Plaza and the Observation Wheel, some buildings outlined in Christmas colours, and the Peak behind with strings of lights. Both shores are packed with varied buildings: slim office towers in Wan Chai, Causeway Bay, Tsim Sha Tsui and West Kowloon, stepped residential slabs climbing the Mid-Levels. On the near shore are the cream clock tower, the lit Avenue of Stars, lamp posts and one Christmas tree, with a Star Ferry on the water. The palette is a natural night, deep blue with warm windows, and the interface is dim on purpose.
 
 ## Run it
@@ -19,14 +21,19 @@ Open http://localhost:5173. Add `?stats` to the address (http://localhost:5173/?
 | Pan | Right-drag (two-finger drag on touch). It stops before the harbour can leave the screen. |
 | Zoom | Mouse wheel (about 12% a notch), or pinch |
 | Light show | Click or tap the Christmas tree: the tree lights up and a drone show flies over the water; click again to stop |
-| Snow | The dim "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
-| Symphony of Lights | The dim "Symphony" button (off until you click it) |
-| Fireworks | The dim "Fireworks" button launches a 28-second show with a finale; click again to stop early. Silent unless the music is on |
-| Music | The dim "Music" button, bottom right (off until you click it) |
+| Snow | The "Snow" button, bottom right (on by default, off if your system asks for reduced motion) |
+| Moon | The "Moon" button (on by default): hides the moon and its light on the water |
+| Symphony of Lights | The "Symphony" button (off until you click it) |
+| Fireworks | The "Fireworks" button launches a 28-second show with a finale; click again to stop early. Silent unless the music is on |
+| Music | The "Music" button, bottom right (off until you click it) |
 
 The camera cannot go under the water.
 
 Other commands: `npm run build` (type-check and bundle), `npm run typecheck`, `npm run preview`.
+
+## Deployment
+
+Every push to `main` builds the site and publishes it to GitHub Pages (`.github/workflows/deploy.yml`; it can also be run by hand from the Actions tab). The Vite base is relative (`vite.config.ts`), so the same build works at the root for `npm run preview` and under `/victoria-harbour-christmas/` on Pages. The dev tools (`window.harbour`) are left out of the published build. The repository's Settings → Pages → Source must be set to "GitHub Actions" once.
 
 ## Check the proportions
 
