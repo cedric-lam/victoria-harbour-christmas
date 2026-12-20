@@ -50,7 +50,7 @@ src/
     sky.ts           Gradient and stars on a 2D canvas behind the WebGL canvas
     harbour-renderer.ts WebGL renderer, the frame loop step (dt, update, draw while moving), tree hit test, render stats
   ui/
-    hud.ts           One dim caption, dim snow, Symphony, fireworks and music buttons, optional dim stats line
+    hud.ts           One dim caption, snow, moon, Symphony, fireworks and music buttons, optional dim stats line
     tree-click.ts    Click-without-drag on the tree, pointer cursor on hover
 .kiro/
   steering/          Always-on project rules (this folder)
@@ -66,7 +66,7 @@ src/
 4. **World layout.** x runs along the harbour, z across it with the camera on +z, y is up, the ground is y = 0 and the water is `WORLD.waterY`. Place things with the constants in `config.ts`.
 5. **Named parts.** `HarbourScene.parts` exposes the ferry (`root` carries position, `hull` carries heading), the tree (`group`, `lights`, `star`) and every other mesh. Later sessions change the scene through these, they do not rebuild it.
 6. **Reflections are baked for the default view.** Streaks under the skyline use `CAMERA.azimuthDeg` and `CAMERA.elevationDeg`. If the default view changes, the streaks follow automatically, but they stay fixed when the user orbits.
-7. **No bright UI.** HUD text and the two buttons are dim blue-grey on the dark sky. Nothing white, no panels, nothing that glows or brightens beyond a shade on hover.
+7. **No bright UI.** The caption and stats are dim blue-grey. The buttons have bold, soft blue-grey labels (about 9.8:1 on, 5.7:1 off) on a near-opaque dark fill, so they read over the scene. Nothing white, no light panels, nothing that glows or brightens beyond a shade on hover.
 9. **Nothing makes sound until the user asks.** Create the `AudioContext` only from a user click. Mute must be instant.
 10. **Moving things never cross land or each other.** Boat routes come from the traced shores. Run `harbour.ferryCheck()` and `harbour.boatCheck()` after any change to the coast, the piers, a route or a timetable.
 11. **Calm by default.** On load only the snow is on. The Symphony, fireworks, music and tree show start only from a click.

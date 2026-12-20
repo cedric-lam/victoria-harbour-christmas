@@ -22,6 +22,8 @@ Do not run `npm run dev` in a blocking foreground shell in the sandbox.
 
 Add `?stats` to the address to show a dim draw-call and triangle readout.
 
+Published to GitHub Pages at https://cedric-lam.github.io/victoria-harbour-christmas/ by `.github/workflows/deploy.yml` on every push to `main`. `vite.config.ts` sets `base: "./"`, so built asset paths are relative and work under the subpath and at the root.
+
 ## Conventions
 
 - ES modules, 2-space indent, double quotes, semicolons.
